@@ -89,3 +89,46 @@ export async function cognitoLoginRequest(
 export function fetchCurrentUser(): Promise<{ user: AuthUser }> {
   return apiFetch<{ user: AuthUser }>('/auth/me');
 }
+
+export interface CognitoUserSummary {
+  username: string;
+  sub?: string;
+  email?: string;
+  name?: string;
+  status?: string;
+  enabled: boolean;
+  groups: string[];
+}
+
+export interface CreateCognitoUserPayload {
+  email: string;
+  password: string;
+  role: UserRole;
+  name?: string;
+}
+
+export function listCognitoUsers(): Promise<{ users: CognitoUserSummary[] }> {
+  return apiFetch<{ users: CognitoUserSummary[] }>('/auth/users');
+}
+
+export function createCognitoUser(
+  payload: CreateCognitoUserPayload,
+): Promise<{ user: CognitoUserSummary }> {
+  return apiFetch<{ user: CognitoUserSummary }>('/auth/users', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export function assignCognitoUserRole(
+  username: string,
+  role: UserRole,
+): Promise<{ username: string; role: UserRole }> {
+  return apiFetch<{ username: string; role: UserRole }>(
+    `/auth/users/${encodeURIComponent(username)}/role`,
+    {
+      method: 'PUT',
+      body: JSON.stringify({ role }),
+    },
+  );
+}

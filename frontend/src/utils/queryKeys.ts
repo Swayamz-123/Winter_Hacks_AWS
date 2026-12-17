@@ -2,6 +2,7 @@ export const queryKeys = {
   health: ['health'] as const,
   dbHealth: ['health', 'db'] as const,
   me: ['auth', 'me'] as const,
+  cognitoUsers: ['auth', 'users'] as const,
   centers: (region = 'default') => ['centers', region] as const,
   centerDetail: (centerId: string) => ['centers', 'detail', centerId] as const,
   centerInventory: (centerId: string) => ['inventory', centerId] as const,
@@ -10,7 +11,7 @@ export const queryKeys = {
   shelterDetail: (shelterId: string) => ['shelters', 'detail', shelterId] as const,
   shelterDemands: (shelterId: string) => ['demands', shelterId] as const,
   shelterOverAllocations: (shelterId: string) => ['over-allocations', shelterId] as const,
-  allOverAllocations: ['over-allocations', 'all'] as const,
+  allOverAllocations: (region = 'default') => ['over-allocations', 'all', region] as const,
   allocationSuggestions: (region = 'default', itemType?: string) =>
     ['allocations', 'suggestions', region, itemType ?? 'ALL'] as const,
   openPickups: (filters: Record<string, unknown>) => ['pickups', 'open', filters] as const,

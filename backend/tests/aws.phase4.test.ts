@@ -6,6 +6,7 @@ import {
   handler as streamLambdaHandler,
   parseOperationsStreamEvent,
 } from '../src/streamHandler.js';
+import { createUserSchema } from '../src/validators/auth.validator.js';
 
 describe('Phase 4 AWS Cognito & Lambda Integration', () => {
   it('maps Cognito groups using role precedence and rejects users without valid groups', () => {
@@ -126,5 +127,22 @@ describe('Phase 4 AWS Cognito & Lambda Integration', () => {
     expect(res).toEqual({ processed: 1 });
     expect(warnSpy).toHaveBeenCalledTimes(1);
     warnSpy.mockRestore();
+  });
+
+  it('validates Cognito user creation password policy', () => {
+    expect(() =>
+      createUserSchema.parse({
+        email: 'mgr@blanketrun.local',
+        password: 'weak',
+        role: 'CENTER_MANAGER',
+      }),
+    ).toThrow();
+
+    const valid = createUserSchema.parse({
+      email: 'mgr@blanketrun.local',
+      password: 'StrongPassword1',
+      role: 'CENTER_MANAGER',
+    });
+    expect(valid.role).toBe('CENTER_MANAGER');
   });
 });

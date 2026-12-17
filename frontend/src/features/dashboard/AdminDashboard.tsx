@@ -15,6 +15,8 @@ import { StatusBadge } from '../../components/StatusBadge';
 import { ApiError } from '../../services/apiClient';
 import { queryKeys } from '../../utils/queryKeys';
 import { AllocationSuggestionsPanel } from '../allocations/AllocationSuggestionsPanel';
+import { AUTH_MODE, listCognitoUsers } from '../auth/authService';
+import { UserManagementPanel } from '../auth/UserManagementPanel';
 import { createCenter, listCenters } from '../centers/centerService';
 import { InventoryPanel } from '../inventory/InventoryPanel';
 import { listCenterInventory } from '../inventory/inventoryService';
@@ -45,7 +47,9 @@ export function AdminDashboard() {
   const [centerAddress, setCenterAddress] = useState('');
   const [centerLat, setCenterLat] = useState('28.6139');
   const [centerLng, setCenterLng] = useState('77.2090');
-  const [centerManagers, setCenterManagers] = useState('mgr-1');
+  const [centerManagers, setCenterManagers] = useState(
+    AUTH_MODE === 'cognito' ? '' : 'mgr-1',
+  );
 
   // Register Shelter form state
   const [shelterName, setShelterName] = useState('');
@@ -53,7 +57,9 @@ export function AdminDashboard() {
   const [shelterLat, setShelterLat] = useState('28.6350');
   const [shelterLng, setShelterLng] = useState('77.2250');
   const [shelterPriority, setShelterPriority] = useState('1');
-  const [shelterCoordinators, setShelterCoordinators] = useState('coord-1');
+  const [shelterCoordinators, setShelterCoordinators] = useState(
+    AUTH_MODE === 'cognito' ? '' : 'coord-1',
+  );
 
   const centersQuery = useQuery({
     queryKey: queryKeys.centers(region),
@@ -66,8 +72,14 @@ export function AdminDashboard() {
   });
 
   const overAllocQuery = useQuery({
-    queryKey: queryKeys.allOverAllocations,
-    queryFn: listAllOverAllocations,
+    queryKey: queryKeys.allOverAllocations(region),
+    queryFn: () => listAllOverAllocations(region),
+  });
+
+  const cognitoUsersQuery = useQuery({
+    queryKey: queryKeys.cognitoUsers,
+    queryFn: listCognitoUsers,
+    enabled: AUTH_MODE === 'cognito',
   });
 
   const auditsQuery = useQuery({
@@ -77,6 +89,14 @@ export function AdminDashboard() {
 
   const centers = centersQuery.data?.centers ?? [];
   const shelters = sheltersQuery.data?.shelters ?? [];
+  const shelterById = new Map(shelters.map((s) => [s.shelterId, s]));
+  const cognitoUsers = cognitoUsersQuery.data?.users ?? [];
+  const centerManagerUsers = cognitoUsers.filter((u) =>
+    u.groups.includes('CENTER_MANAGER'),
+  );
+  const shelterCoordinatorUsers = cognitoUsers.filter((u) =>
+    u.groups.includes('SHELTER_COORDINATOR'),
+  );
   const activeCenterId = selectedCenterId || centers[0]?.centerId || '';
   const activeShelterId = selectedShelterId || shelters[0]?.shelterId || '';
 
@@ -263,7 +283,7 @@ export function AdminDashboard() {
             <table className="data-table">
               <thead>
                 <tr>
-                  <th>Shelter ID</th>
+                  <th>Shelter</th>
                   <th>Item</th>
                   <th>Requested</th>
                   <th>Allocated</th>
@@ -276,7 +296,7 @@ export function AdminDashboard() {
                 {overAllocations.map((d) => (
                   <tr key={`${d.shelterId}-${d.itemType}`}>
                     <td>
-                      <code>{d.shelterId.slice(0, 8)}</code>
+                      <strong>{shelterById.get(d.shelterId)?.name ?? d.shelterId.slice(0, 8)}</strong>
                     </td>
                     <td>{d.itemType}</td>
                     <td>{d.requestedQty}</td>
@@ -354,10 +374,38 @@ export function AdminDashboard() {
             <label className="field">
               <span>Manager User IDs (comma-separated)</span>
               <input
+                placeholder="Paste manager sub ID(s)"
                 value={centerManagers}
                 onChange={(e) => setCenterManagers(e.target.value)}
               />
             </label>
+            {centerManagerUsers.length > 0 && (
+              <div className="inline-controls">
+                {centerManagerUsers.map((u) => {
+                  const uid = u.sub ?? u.username;
+                  return (
+                    <button
+                      key={uid}
+                      type="button"
+                      className="refresh-button"
+                      onClick={() =>
+                        setCenterManagers((prev) =>
+                          prev
+                            .split(',')
+                            .map((s) => s.trim())
+                            .filter(Boolean)
+                            .includes(uid)
+                            ? prev
+                            : [...prev.split(',').map((s) => s.trim()).filter(Boolean), uid].join(', '),
+                        )
+                      }
+                    >
+                      + {u.email ?? uid.slice(0, 8)}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
             <button
               type="submit"
               className="primary-button"
@@ -428,10 +476,38 @@ export function AdminDashboard() {
             <label className="field">
               <span>Coordinator User IDs (comma-separated)</span>
               <input
+                placeholder="Paste coordinator sub ID(s)"
                 value={shelterCoordinators}
                 onChange={(e) => setShelterCoordinators(e.target.value)}
               />
             </label>
+            {shelterCoordinatorUsers.length > 0 && (
+              <div className="inline-controls">
+                {shelterCoordinatorUsers.map((u) => {
+                  const uid = u.sub ?? u.username;
+                  return (
+                    <button
+                      key={uid}
+                      type="button"
+                      className="refresh-button"
+                      onClick={() =>
+                        setShelterCoordinators((prev) =>
+                          prev
+                            .split(',')
+                            .map((s) => s.trim())
+                            .filter(Boolean)
+                            .includes(uid)
+                            ? prev
+                            : [...prev.split(',').map((s) => s.trim()).filter(Boolean), uid].join(', '),
+                        )
+                      }
+                    >
+                      + {u.email ?? uid.slice(0, 8)}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
             <button
               type="submit"
               className="primary-button"
@@ -580,6 +656,8 @@ export function AdminDashboard() {
           )}
         </section>
       )}
+
+      <UserManagementPanel />
 
       <section className="card">
         <div className="card-header">

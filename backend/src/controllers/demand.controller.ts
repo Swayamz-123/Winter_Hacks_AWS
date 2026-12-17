@@ -34,7 +34,11 @@ export async function getShelterOverAllocations(req: Request, res: Response): Pr
   res.status(200).json(data);
 }
 
-export async function listAllOverAllocations(_req: Request, res: Response): Promise<void> {
-  const overAllocatedDemands = await demandService.listAllOverAllocations();
+export async function listAllOverAllocations(req: Request, res: Response): Promise<void> {
+  const region =
+    typeof req.query.region === 'string' && req.query.region.trim()
+      ? req.query.region.trim()
+      : undefined;
+  const overAllocatedDemands = await demandService.listAllOverAllocations(region);
   res.status(200).json({ overAllocatedDemands });
 }

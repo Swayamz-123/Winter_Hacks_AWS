@@ -70,10 +70,10 @@ export function getShelterOverAllocations(shelterId: string): Promise<{
   }>(`/shelters/${shelterId}/over-allocations`);
 }
 
-export function listAllOverAllocations(): Promise<{
+export function listAllOverAllocations(region = 'default'): Promise<{
   overAllocatedDemands: DemandRecord[];
 }> {
   return apiFetch<{ overAllocatedDemands: DemandRecord[] }>(
-    '/shelters/over-allocations/all',
+    `/shelters/over-allocations/all?region=${encodeURIComponent(region)}`,
   );
 }
