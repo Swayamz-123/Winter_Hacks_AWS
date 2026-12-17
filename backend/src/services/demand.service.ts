@@ -264,8 +264,16 @@ export class DemandService {
     };
   }
 
-  async listAllOverAllocations(): Promise<DemandWithMetrics[]> {
+  async listAllOverAllocations(region?: string): Promise<DemandWithMetrics[]> {
     const records = await this.demandRepo.listByStatus('OVER_ALLOCATED');
-    return records.map(withDemandMetrics);
+    if (!region) {
+      return records.map(withDemandMetrics);
+    }
+
+    const shelters = await this.shelterRepo.listByRegion(region);
+    const shelterIdsInRegion = new Set(shelters.map((s) => s.shelterId));
+    return records
+      .filter((r) => shelterIdsInRegion.has(r.shelterId))
+      .map(withDemandMetrics);
   }
 }

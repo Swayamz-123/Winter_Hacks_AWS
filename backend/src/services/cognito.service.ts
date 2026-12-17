@@ -1,7 +1,9 @@
 import {
   AdminAddUserToGroupCommand,
+  AdminCreateUserCommand,
   AdminListGroupsForUserCommand,
   AdminRemoveUserFromGroupCommand,
+  AdminSetUserPasswordCommand,
   CognitoIdentityProviderClient,
   ListUsersCommand,
 } from '@aws-sdk/client-cognito-identity-provider';
@@ -84,9 +86,34 @@ export interface CognitoUserSummary {
   username: string;
   sub?: string;
   email?: string;
+  name?: string;
   status?: string;
   enabled: boolean;
   groups: string[];
+}
+
+function mapCognitoError(error: unknown): never {
+  if (error instanceof AppError) {
+    throw error;
+  }
+  const errName =
+    typeof error === 'object' && error !== null && 'name' in error
+      ? String((error as { name: unknown }).name)
+      : '';
+  const errMessage =
+    error instanceof Error ? error.message : 'Cognito operation failed';
+
+  if (errName === 'UsernameExistsException') {
+    throw new AppError('A user with this email already exists', 409, 'USER_EXISTS');
+  }
+  if (errName === 'InvalidPasswordException' || errName === 'InvalidParameterException') {
+    throw new AppError(errMessage, 400, 'INVALID_COGNITO_PARAMETER');
+  }
+  if (errName === 'UserNotFoundException') {
+    throw new AppError('Cognito user not found', 404, 'USER_NOT_FOUND');
+  }
+
+  throw error;
 }
 
 function getCognitoClient() {
@@ -132,17 +159,86 @@ export async function listCognitoUsers(): Promise<CognitoUserSummary[]> {
 
       const sub = attrs.get('sub');
       const email = attrs.get('email');
+      const name = attrs.get('name');
 
       return {
         username,
         ...(sub ? { sub } : {}),
         ...(email ? { email } : {}),
+        ...(name ? { name } : {}),
         ...(u.UserStatus ? { status: u.UserStatus } : {}),
         enabled: u.Enabled ?? true,
         groups,
       };
     }),
   );
+}
+
+export interface CreateCognitoUserInput {
+  email: string;
+  password: string;
+  role: UserRole;
+  name?: string;
+}
+
+/**
+ * Creates a Cognito user with a permanent password and assigns their role group (Admin only).
+ */
+export async function createCognitoUser(
+  input: CreateCognitoUserInput,
+): Promise<CognitoUserSummary> {
+  const { client, userPoolId } = getCognitoClient();
+
+  try {
+    const attributes = [
+      { Name: 'email', Value: input.email },
+      { Name: 'email_verified', Value: 'true' },
+      ...(input.name ? [{ Name: 'name', Value: input.name }] : []),
+    ];
+
+    const createdRes = await client.send(
+      new AdminCreateUserCommand({
+        UserPoolId: userPoolId,
+        Username: input.email,
+        UserAttributes: attributes,
+        MessageAction: 'SUPPRESS',
+      }),
+    );
+
+    await client.send(
+      new AdminSetUserPasswordCommand({
+        UserPoolId: userPoolId,
+        Username: input.email,
+        Password: input.password,
+        Permanent: true,
+      }),
+    );
+
+    await client.send(
+      new AdminAddUserToGroupCommand({
+        UserPoolId: userPoolId,
+        Username: input.email,
+        GroupName: input.role,
+      }),
+    );
+
+    const createdAttrs = new Map(
+      (createdRes.User?.Attributes ?? []).map((a) => [a.Name, a.Value]),
+    );
+    const sub = createdAttrs.get('sub');
+
+    return {
+      username: createdRes.User?.Username ?? input.email,
+      ...(sub ? { sub } : {}),
+      email: input.email,
+      ...(input.name ? { name: input.name } : {}),
+      status: 'CONFIRMED',
+      enabled: true,
+      groups: [input.role],
+    };
+  } catch (error) {
+    mapCognitoError(error);
+  }
 }
 
 /**
@@ -154,38 +250,42 @@ export async function assignCognitoUserRole(
 ): Promise<{ username: string; role: UserRole }> {
   const { client, userPoolId } = getCognitoClient();
 
-  const currentGroupsRes = await client.send(
-    new AdminListGroupsForUserCommand({
-      UserPoolId: userPoolId,
-      Username: username,
-    }),
-  );
+  try {
+    const currentGroupsRes = await client.send(
+      new AdminListGroupsForUserCommand({
+        UserPoolId: userPoolId,
+        Username: username,
+      }),
+    );
 
-  const currentRoleGroups = (currentGroupsRes.Groups ?? [])
-    .map((g) => g.GroupName)
-    .filter((name): name is UserRole => Boolean(name && USER_ROLES.includes(name as UserRole)));
+    const currentRoleGroups = (currentGroupsRes.Groups ?? [])
+      .map((g) => g.GroupName)
+      .filter((name): name is UserRole => Boolean(name && USER_ROLES.includes(name as UserRole)));
 
-  for (const oldRole of currentRoleGroups) {
-    if (oldRole !== newRole) {
+    for (const oldRole of currentRoleGroups) {
+      if (oldRole !== newRole) {
+        await client.send(
+          new AdminRemoveUserFromGroupCommand({
+            UserPoolId: userPoolId,
+            Username: username,
+            GroupName: oldRole,
+          }),
+        );
+      }
+    }
+
+    if (!currentRoleGroups.includes(newRole)) {
       await client.send(
-        new AdminRemoveUserFromGroupCommand({
+        new AdminAddUserToGroupCommand({
           UserPoolId: userPoolId,
           Username: username,
-          GroupName: oldRole,
+          GroupName: newRole,
         }),
       );
     }
-  }
 
-  if (!currentRoleGroups.includes(newRole)) {
-    await client.send(
-      new AdminAddUserToGroupCommand({
-        UserPoolId: userPoolId,
-        Username: username,
-        GroupName: newRole,
-      }),
-    );
+    return { username, role: newRole };
+  } catch (error) {
+    mapCognitoError(error);
   }
-
-  return { username, role: newRole };
 }

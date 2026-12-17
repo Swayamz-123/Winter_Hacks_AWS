@@ -49,7 +49,7 @@ export function DemandManagerPanel({
       await queryClient.invalidateQueries({
         queryKey: queryKeys.shelterOverAllocations(shelterId),
       });
-      await queryClient.invalidateQueries({ queryKey: queryKeys.allOverAllocations });
+      await queryClient.invalidateQueries({ queryKey: ['over-allocations', 'all'] });
       await queryClient.invalidateQueries({ queryKey: ['allocations'] });
     },
     onError: (err) => {

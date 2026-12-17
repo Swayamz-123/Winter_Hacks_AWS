@@ -2,10 +2,12 @@ import type { Request, Response } from 'express';
 import { issueDevToken } from '../services/auth.service.js';
 import {
   assignCognitoUserRole,
+  createCognitoUser,
   listCognitoUsers,
 } from '../services/cognito.service.js';
 import type {
   AssignUserRoleInput,
+  CreateUserInput,
   DevLoginInput,
 } from '../validators/auth.validator.js';
 
@@ -35,6 +37,17 @@ export function getMe(req: Request, res: Response): void {
 export async function listUsers(_req: Request, res: Response): Promise<void> {
   const users = await listCognitoUsers();
   res.status(200).json({ users });
+}
+
+export async function createUser(req: Request, res: Response): Promise<void> {
+  const body = req.body as CreateUserInput;
+  const user = await createCognitoUser({
+    email: body.email,
+    password: body.password,
+    role: body.role,
+    ...(body.name ? { name: body.name } : {}),
+  });
+  res.status(201).json({ user });
 }
 
 export async function assignUserRole(req: Request, res: Response): Promise<void> {

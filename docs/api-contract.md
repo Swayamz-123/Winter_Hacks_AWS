@@ -17,7 +17,8 @@ User identity and role are **always** extracted from the verified token on the b
   - Body: `{ userId, role: "ADMIN" | "CENTER_MANAGER" | "SHELTER_COORDINATOR" | "VOLUNTEER", email?, name? }`
   - Response `200`: `{ token, tokenType: "Bearer", user }`
 - `GET /api/v1/auth/me` *(authenticated)* — Returns `{ user }`.
-- `GET /api/v1/auth/users` *(`ADMIN`, `AUTH_MODE=cognito`)* — Lists Cognito users and their role groups.
+- `GET /api/v1/auth/users` *(`ADMIN`, `AUTH_MODE=cognito`)* — Lists Cognito users (`sub`, `email`, `groups`).
+- `POST /api/v1/auth/users` *(`ADMIN`, `AUTH_MODE=cognito`)* — Body: `{ email, password, role, name? }` -> creates Cognito user with permanent password and role group (`201 { user }`).
 - `PUT /api/v1/auth/users/:username/role` *(`ADMIN`, `AUTH_MODE=cognito`)* — Body: `{ role }` -> updates Cognito group membership.
 
 ## 3. Collection Centers & Inventory
@@ -41,7 +42,7 @@ User identity and role are **always** extracted from the verified token on the b
   - Body: `{ requestedQty }` -> `200 { demand, affectedPickups: { uncollected, collectedOrDelivered } }`.
 - `GET /api/v1/shelters/:shelterId/over-allocations` *(`ADMIN` or assigned `SHELTER_COORDINATOR`)*
   - Returns `200 { overAllocatedDemands, affectedPickups }`.
-- `GET /api/v1/shelters/over-allocations/all` *(`ADMIN`)* — Returns `200 { overAllocatedDemands }`.
+- `GET /api/v1/shelters/over-allocations/all?region=default` *(`ADMIN`)* — Returns `200 { overAllocatedDemands }` (filtered by `region` when provided).
 
 ## 5. Supply-Demand Allocation Engine
 - `GET /api/v1/allocations/suggestions?region=default&itemType=BLANKETS` *(`ADMIN`)*
