@@ -1,13 +1,18 @@
 import type { NextFunction, Request, Response } from 'express';
 import { env } from '../config/env.js';
 import { verifyDevToken } from '../services/auth.service.js';
+import { verifyCognitoToken } from '../services/cognito.service.js';
 import type { UserRole } from '../types/domain.js';
 import { AppError } from './notFound.middleware.js';
 
 /**
- * Verifies the Bearer token and attaches req.user from verified claims.
+ * Verifies the Bearer token (dev JWT locally or Cognito JWT in cloud) and attaches req.user.
  */
-export function requireAuth(req: Request, _res: Response, next: NextFunction): void {
+export async function requireAuth(
+  req: Request,
+  _res: Response,
+  next: NextFunction,
+): Promise<void> {
   const authHeader = req.headers.authorization;
   if (!authHeader || !authHeader.startsWith('Bearer ')) {
     next(new AppError('Missing or invalid Authorization header', 401, 'UNAUTHORIZED'));
@@ -27,8 +32,8 @@ export function requireAuth(req: Request, _res: Response, next: NextFunction): v
       return;
     }
 
-    // Cognito JWT verification will be wired in Phase 4.
-    next(new AppError('Cognito JWT verifier is not yet configured', 501, 'AUTH_NOT_CONFIGURED'));
+    req.user = await verifyCognitoToken(token);
+    next();
   } catch (error) {
     next(error);
   }

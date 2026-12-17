@@ -12,11 +12,13 @@ User identity and role are **always** extracted from the verified token on the b
 - `GET /api/v1/health` — Returns `{ status, service, timestamp }`.
 - `GET /api/v1/health/db` — Verifies DynamoDB connectivity and returns table list.
 
-## 2. Authentication (Local Dev Mode)
+## 2. Authentication (Dev Mode & Amazon Cognito)
 - `POST /api/v1/auth/dev-login` *(disabled when `NODE_ENV=production` or `AUTH_MODE=cognito`)*
   - Body: `{ userId, role: "ADMIN" | "CENTER_MANAGER" | "SHELTER_COORDINATOR" | "VOLUNTEER", email?, name? }`
   - Response `200`: `{ token, tokenType: "Bearer", user }`
 - `GET /api/v1/auth/me` *(authenticated)* — Returns `{ user }`.
+- `GET /api/v1/auth/users` *(`ADMIN`, `AUTH_MODE=cognito`)* — Lists Cognito users and their role groups.
+- `PUT /api/v1/auth/users/:username/role` *(`ADMIN`, `AUTH_MODE=cognito`)* — Body: `{ role }` -> updates Cognito group membership.
 
 ## 3. Collection Centers & Inventory
 - `GET /api/v1/centers?region=default` *(authenticated)* — Lists centers in region.

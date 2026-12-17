@@ -8,6 +8,7 @@
   "scripts": {
     "dev": "tsx watch src/server.ts",
     "build": "tsc",
+    "build:lambda": "esbuild src/lambda.ts src/streamHandler.ts --bundle --platform=node --target=node26 --format=cjs --outdir=dist-lambda --sourcemap",
     "start": "node dist/server.js",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
@@ -17,8 +18,12 @@
     "db:init": "tsx src/db/initTables.ts"
   },
   "dependencies": {
+    "@aws-sdk/client-cognito-identity-provider": "^3.1192.0",
     "@aws-sdk/client-dynamodb": "^3.1192.0",
     "@aws-sdk/lib-dynamodb": "^3.1192.0",
+    "@aws-sdk/util-dynamodb": "^3.996.11",
+    "@codegenie/serverless-express": "^5.0.0",
+    "aws-jwt-verify": "^5.2.1",
     "cors": "^2.8.6",
     "dotenv": "^17.3.1",
     "express": "^5.1.0",
@@ -27,10 +32,12 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@types/aws-lambda": "^8.10.165",
     "@types/cors": "^2.8.19",
     "@types/express": "^5.0.6",
     "@types/node": "^22.15.30",
     "@types/supertest": "^6.0.3",
+    "esbuild": "^0.28.2",
     "eslint": "^10.17.0",
     "globals": "^17.15.0",
     "prettier": "^3.8.1",

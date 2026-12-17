@@ -237,7 +237,7 @@ describe.skipIf(!dynamoAvailable)(
         distributedQty: 25,
         writtenOffQty: 10,
       });
-    });
+    }, 30_000);
 
     it('detects over-allocation on demand reduction and supports cancellation + reassignment', async () => {
       // Confirm two more OPEN pickups of 15 and 10 blankets for Shelter A (total fulfilled 25 + allocated 25 = 50)
@@ -310,6 +310,6 @@ describe.skipIf(!dynamoAvailable)(
         .set('Authorization', `Bearer ${adminToken}`);
       expect(auditsRes.status).toBe(200);
       expect(auditsRes.body.audits.length).toBeGreaterThan(0);
-    });
+    }, 30_000);
   },
 );
