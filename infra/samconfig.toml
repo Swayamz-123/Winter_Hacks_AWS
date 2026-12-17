@@ -7,4 +7,4 @@ s3_prefix = "blanket-run-dev"
 region = "ap-south-1"
 confirm_changeset = true
 capabilities = "CAPABILITY_IAM"
-parameter_overrides = "EnvironmentName=dev AllowedOrigin=http://localhost:5173"
+parameter_overrides = "EnvironmentName=dev AllowedOrigin=https://winter-hacks-aws.amplify.app"
