@@ -15,6 +15,7 @@ const envSchema = z
     CORS_ORIGIN: z.string().min(1).default('http://localhost:5173'),
     SERVICE_NAME: z.string().min(1).default('winter-hacks-backend'),
     AUTH_MODE: z.enum(['dev', 'cognito']).default('dev'),
+    DEV_AUTH_SECRET: z.string().min(16).default('blanket-run-local-dev-only-secret'),
     COGNITO_USER_POOL_ID: optionalNonEmptyString,
     COGNITO_CLIENT_ID: optionalNonEmptyString,
     AWS_REGION: z.string().min(1).default('ap-south-1'),

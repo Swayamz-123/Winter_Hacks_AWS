@@ -1,0 +1,144 @@
+import { createHash, randomUUID } from 'node:crypto';
+import { TABLE_NAMES } from '../config/dynamodb.js';
+import { AppError } from '../middleware/notFound.middleware.js';
+import { OperationRepository } from '../repositories/operation.repository.js';
+import type { OperationRecord, UserRole } from '../types/domain.js';
+
+const DEFAULT_IDEMPOTENCY_TTL_SECONDS = 60 * 60 * 24;
+
+export interface IdempotentReplay<T> {
+  statusCode: number;
+  body: T;
+}
+
+/**
+ * Computes a deterministic SHA-256 hash of the action and normalized payload.
+ */
+export function computeRequestHash(action: string, payload: unknown): string {
+  return createHash('sha256')
+    .update(JSON.stringify({ action, payload }))
+    .digest('hex');
+}
+
+/**
+ * Checks whether an idempotency key already exists for the actor.
+ * Returns the cached response if payload matches, or throws 409 on payload mismatch.
+ */
+export async function checkIdempotency<T>(
+  operationRepo: OperationRepository,
+  actorId: string,
+  idempotencyKey: string | undefined,
+  requestHash: string,
+): Promise<IdempotentReplay<T> | null> {
+  if (!idempotencyKey) {
+    return null;
+  }
+
+  const existing = await operationRepo.getIdempotencyRecord(actorId, idempotencyKey);
+  if (!existing) {
+    return null;
+  }
+
+  if (existing.requestHash !== requestHash) {
+    throw new AppError(
+      'Idempotency-Key was already used with a different request payload',
+      409,
+      'IDEMPOTENCY_CONFLICT',
+    );
+  }
+
+  if (typeof existing.responseStatus !== 'number' || !existing.responseBody) {
+    throw new AppError('Incomplete idempotency record', 409, 'IDEMPOTENCY_CONFLICT');
+  }
+
+  return {
+    statusCode: existing.responseStatus,
+    body: JSON.parse(existing.responseBody) as T,
+  };
+}
+
+export interface AuditInput {
+  entityType: string;
+  entityId: string;
+  action: string;
+  actorId: string;
+  actorRole: UserRole | 'SYSTEM';
+  beforeState?: Record<string, unknown>;
+  afterState?: Record<string, unknown>;
+  metadata?: Record<string, unknown>;
+  createdAt?: string;
+}
+
+/**
+ * Builds a TransactWrite Put item for an immutable Operations audit record.
+ */
+export function buildAuditTransactItem(
+  input: AuditInput,
+  tableName: string = TABLE_NAMES.operations,
+) {
+  const createdAt = input.createdAt ?? new Date().toISOString();
+  const eventId = randomUUID();
+  const record: OperationRecord = {
+    pk: `AUDIT#${input.entityType}#${input.entityId}`,
+    sk: `${createdAt}#${eventId}`,
+    recordType: 'AUDIT',
+    entityType: input.entityType,
+    entityId: input.entityId,
+    action: input.action,
+    actorId: input.actorId,
+    actorRole: input.actorRole,
+    ...(input.beforeState ? { beforeState: input.beforeState } : {}),
+    ...(input.afterState ? { afterState: input.afterState } : {}),
+    ...(input.metadata ? { metadata: input.metadata } : {}),
+    createdAt,
+  };
+
+  return {
+    Put: {
+      TableName: tableName,
+      Item: record,
+      ConditionExpression: 'attribute_not_exists(pk) AND attribute_not_exists(sk)',
+    },
+  };
+}
+
+/**
+ * Builds a TransactWrite Put item for an atomic idempotency record with TTL.
+ */
+export function buildIdempotencyTransactItem(
+  params: {
+    actorId: string;
+    idempotencyKey: string;
+    requestHash: string;
+    responseStatus: number;
+    responseBody: unknown;
+    createdAt?: string;
+    ttlSeconds?: number;
+  },
+  tableName: string = TABLE_NAMES.operations,
+) {
+  const createdAt = params.createdAt ?? new Date().toISOString();
+  const expiresAt =
+    Math.floor(Date.now() / 1000) + (params.ttlSeconds ?? DEFAULT_IDEMPOTENCY_TTL_SECONDS);
+
+  const record: OperationRecord = {
+    pk: `IDEM#${params.actorId}#${params.idempotencyKey}`,
+    sk: 'META',
+    recordType: 'IDEMPOTENCY',
+    actorId: params.actorId,
+    idempotencyKey: params.idempotencyKey,
+    requestHash: params.requestHash,
+    responseStatus: params.responseStatus,
+    responseBody: JSON.stringify(params.responseBody),
+    expiresAt,
+    createdAt,
+  };
+
+  return {
+    Put: {
+      TableName: tableName,
+      Item: record,
+      ConditionExpression: 'attribute_not_exists(pk)',
+    },
+  };
+}
