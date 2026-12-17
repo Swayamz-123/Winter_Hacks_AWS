@@ -9,3 +9,9 @@ export const devLoginSchema = z.object({
 });
 
 export type DevLoginInput = z.infer<typeof devLoginSchema>;
+
+export const assignUserRoleSchema = z.object({
+  role: z.enum(USER_ROLES),
+});
+
+export type AssignUserRoleInput = z.infer<typeof assignUserRoleSchema>;

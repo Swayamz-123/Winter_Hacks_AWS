@@ -10,6 +10,7 @@ import {
 import { getStoredToken, setStoredToken } from '../../services/apiClient';
 import type { AuthUser } from '../../types/domain';
 import {
+  cognitoLoginRequest,
   type DevLoginPayload,
   devLoginRequest,
   fetchCurrentUser,
@@ -20,6 +21,7 @@ interface AuthContextValue {
   token: string | null;
   isLoading: boolean;
   loginWithDevAccount: (payload: DevLoginPayload) => Promise<AuthUser>;
+  loginWithCognito: (email: string, password: string) => Promise<AuthUser>;
   logout: () => void;
 }
 
@@ -78,6 +80,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [queryClient],
   );
 
+  const loginWithCognito = useCallback(
+    async (email: string, password: string): Promise<AuthUser> => {
+      const response = await cognitoLoginRequest(email, password);
+      setStoredToken(response.token);
+      setToken(response.token);
+      setUser(response.user);
+      await queryClient.invalidateQueries();
+      return response.user;
+    },
+    [queryClient],
+  );
+
   const logout = useCallback(() => {
     setStoredToken(null);
     setToken(null);
@@ -87,7 +101,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   return (
     <AuthContext.Provider
-      value={{ user, token, isLoading, loginWithDevAccount, logout }}
+      value={{
+        user,
+        token,
+        isLoading,
+        loginWithDevAccount,
+        loginWithCognito,
+        logout,
+      }}
     >
       {children}
     </AuthContext.Provider>

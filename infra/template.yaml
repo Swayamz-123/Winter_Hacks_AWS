@@ -1,0 +1,478 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: >
+  Blanket Run - Winter Relief Distribution Platform
+  Serverless AWS SAM stack (API Gateway HTTP API, Lambda Node.js 26, DynamoDB + Streams, Cognito, CloudWatch)
+
+Parameters:
+  EnvironmentName:
+    Type: String
+    Default: dev
+    AllowedValues:
+      - dev
+      - staging
+      - prod
+    Description: Deployment environment suffix
+
+  AllowedOrigin:
+    Type: String
+    Default: http://localhost:5173
+    Description: Frontend origin allowed by API Gateway and Express CORS
+
+  NodeRuntime:
+    Type: String
+    Default: nodejs26.x
+    Description: Managed AWS Lambda Node.js runtime
+
+Globals:
+  Function:
+    Runtime: !Ref NodeRuntime
+    Architectures:
+      - arm64
+    MemorySize: 512
+    Timeout: 15
+    Environment:
+      Variables:
+        NODE_ENV: production
+        SERVICE_NAME: !Sub blanket-run-${EnvironmentName}
+
+Resources:
+  # ============================================================
+  # Amazon Cognito (User Pool, App Client & RBAC Groups)
+  # ============================================================
+  CognitoUserPool:
+    Type: AWS::Cognito::UserPool
+    Properties:
+      UserPoolName: !Sub blanket-run-${EnvironmentName}-users
+      UsernameAttributes:
+        - email
+      AutoVerifiedAttributes:
+        - email
+      Schema:
+        - Name: email
+          Required: true
+          Mutable: true
+        - Name: name
+          Required: false
+          Mutable: true
+      Policies:
+        PasswordPolicy:
+          MinimumLength: 8
+          RequireLowercase: true
+          RequireUppercase: true
+          RequireNumbers: true
+          RequireSymbols: false
+
+  CognitoUserPoolClient:
+    Type: AWS::Cognito::UserPoolClient
+    Properties:
+      ClientName: !Sub blanket-run-${EnvironmentName}-web
+      UserPoolId: !Ref CognitoUserPool
+      GenerateSecret: false
+      ExplicitAuthFlows:
+        - ALLOW_USER_PASSWORD_AUTH
+        - ALLOW_USER_SRP_AUTH
+        - ALLOW_REFRESH_TOKEN_AUTH
+
+  AdminGroup:
+    Type: AWS::Cognito::UserPoolGroup
+    Properties:
+      GroupName: ADMIN
+      Description: Relief campaign administrators
+      Precedence: 1
+      UserPoolId: !Ref CognitoUserPool
+
+  CenterManagerGroup:
+    Type: AWS::Cognito::UserPoolGroup
+    Properties:
+      GroupName: CENTER_MANAGER
+      Description: Collection center managers
+      Precedence: 2
+      UserPoolId: !Ref CognitoUserPool
+
+  ShelterCoordinatorGroup:
+    Type: AWS::Cognito::UserPoolGroup
+    Properties:
+      GroupName: SHELTER_COORDINATOR
+      Description: Shelter coordinators managing requirements
+      Precedence: 3
+      UserPoolId: !Ref CognitoUserPool
+
+  VolunteerGroup:
+    Type: AWS::Cognito::UserPoolGroup
+    Properties:
+      GroupName: VOLUNTEER
+      Description: Field volunteers claiming and delivering pickups
+      Precedence: 4
+      UserPoolId: !Ref CognitoUserPool
+
+  # ============================================================
+  # Amazon DynamoDB (6 Logical Tables + GSIs + TTL + Streams)
+  # ============================================================
+  CentersTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub BlanketRun-${EnvironmentName}-Centers
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: centerId
+          AttributeType: S
+        - AttributeName: region
+          AttributeType: S
+      KeySchema:
+        - AttributeName: centerId
+          KeyType: HASH
+      GlobalSecondaryIndexes:
+        - IndexName: RegionIndex
+          KeySchema:
+            - AttributeName: region
+              KeyType: HASH
+            - AttributeName: centerId
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+
+  SheltersTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub BlanketRun-${EnvironmentName}-Shelters
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: shelterId
+          AttributeType: S
+        - AttributeName: region
+          AttributeType: S
+      KeySchema:
+        - AttributeName: shelterId
+          KeyType: HASH
+      GlobalSecondaryIndexes:
+        - IndexName: RegionIndex
+          KeySchema:
+            - AttributeName: region
+              KeyType: HASH
+            - AttributeName: shelterId
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+
+  InventoryTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub BlanketRun-${EnvironmentName}-Inventory
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: centerId
+          AttributeType: S
+        - AttributeName: itemType
+          AttributeType: S
+      KeySchema:
+        - AttributeName: centerId
+          KeyType: HASH
+        - AttributeName: itemType
+          KeyType: RANGE
+      GlobalSecondaryIndexes:
+        - IndexName: ItemTypeIndex
+          KeySchema:
+            - AttributeName: itemType
+              KeyType: HASH
+            - AttributeName: centerId
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+
+  ShelterDemandTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub BlanketRun-${EnvironmentName}-ShelterDemand
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: shelterId
+          AttributeType: S
+        - AttributeName: itemType
+          AttributeType: S
+        - AttributeName: status
+          AttributeType: S
+      KeySchema:
+        - AttributeName: shelterId
+          KeyType: HASH
+        - AttributeName: itemType
+          KeyType: RANGE
+      GlobalSecondaryIndexes:
+        - IndexName: StatusIndex
+          KeySchema:
+            - AttributeName: status
+              KeyType: HASH
+            - AttributeName: shelterId
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+
+  PickupTasksTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub BlanketRun-${EnvironmentName}-PickupTasks
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: pickupId
+          AttributeType: S
+        - AttributeName: region
+          AttributeType: S
+        - AttributeName: statusCreatedAt
+          AttributeType: S
+        - AttributeName: volunteerId
+          AttributeType: S
+        - AttributeName: updatedAt
+          AttributeType: S
+        - AttributeName: shelterId
+          AttributeType: S
+        - AttributeName: centerId
+          AttributeType: S
+        - AttributeName: createdAt
+          AttributeType: S
+      KeySchema:
+        - AttributeName: pickupId
+          KeyType: HASH
+      GlobalSecondaryIndexes:
+        - IndexName: OpenPickupsByRegionIndex
+          KeySchema:
+            - AttributeName: region
+              KeyType: HASH
+            - AttributeName: statusCreatedAt
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+        - IndexName: VolunteerAssignmentsIndex
+          KeySchema:
+            - AttributeName: volunteerId
+              KeyType: HASH
+            - AttributeName: updatedAt
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+        - IndexName: ShelterHistoryIndex
+          KeySchema:
+            - AttributeName: shelterId
+              KeyType: HASH
+            - AttributeName: createdAt
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+        - IndexName: CenterPickupsIndex
+          KeySchema:
+            - AttributeName: centerId
+              KeyType: HASH
+            - AttributeName: createdAt
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+
+  OperationsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub BlanketRun-${EnvironmentName}-Operations
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: pk
+          AttributeType: S
+        - AttributeName: sk
+          AttributeType: S
+        - AttributeName: recordType
+          AttributeType: S
+        - AttributeName: createdAt
+          AttributeType: S
+      KeySchema:
+        - AttributeName: pk
+          KeyType: HASH
+        - AttributeName: sk
+          KeyType: RANGE
+      GlobalSecondaryIndexes:
+        - IndexName: RecordTypeTimelineIndex
+          KeySchema:
+            - AttributeName: recordType
+              KeyType: HASH
+            - AttributeName: createdAt
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+      TimeToLiveSpecification:
+        AttributeName: expiresAt
+        Enabled: true
+      StreamSpecification:
+        StreamViewType: NEW_IMAGE
+
+  # ============================================================
+  # Amazon CloudWatch Log Groups (14-Day Cost-Safe Retention)
+  # ============================================================
+  HttpApiLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /aws/apigateway/blanket-run-${EnvironmentName}-http-api
+      RetentionInDays: 14
+
+  ApiFunctionLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /aws/lambda/blanket-run-${EnvironmentName}-api
+      RetentionInDays: 14
+
+  StreamFunctionLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /aws/lambda/blanket-run-${EnvironmentName}-operations-stream
+      RetentionInDays: 14
+
+  # ============================================================
+  # Amazon API Gateway HTTP API + AWS Lambda Functions
+  # ============================================================
+  BlanketRunHttpApi:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      StageName: $default
+      CorsConfiguration:
+        AllowOrigins:
+          - !Ref AllowedOrigin
+        AllowHeaders:
+          - Authorization
+          - Content-Type
+          - Idempotency-Key
+        AllowMethods:
+          - GET
+          - POST
+          - PUT
+          - PATCH
+          - DELETE
+          - OPTIONS
+        AllowCredentials: true
+      AccessLogSettings:
+        DestinationArn: !GetAtt HttpApiLogGroup.Arn
+        Format: '{"requestId":"$context.requestId","ip":"$context.identity.sourceIp","method":"$context.httpMethod","path":"$context.path","status":$context.status,"latencyMs":$context.responseLatency}'
+
+  BlanketRunApiFunction:
+    Type: AWS::Serverless::Function
+    DependsOn: ApiFunctionLogGroup
+    Properties:
+      FunctionName: !Sub blanket-run-${EnvironmentName}-api
+      CodeUri: ../backend
+      Handler: lambda.handler
+      Environment:
+        Variables:
+          AUTH_MODE: cognito
+          CORS_ORIGIN: !Ref AllowedOrigin
+          COGNITO_USER_POOL_ID: !Ref CognitoUserPool
+          COGNITO_CLIENT_ID: !Ref CognitoUserPoolClient
+          TABLE_CENTERS: !Ref CentersTable
+          TABLE_SHELTERS: !Ref SheltersTable
+          TABLE_INVENTORY: !Ref InventoryTable
+          TABLE_SHELTER_DEMAND: !Ref ShelterDemandTable
+          TABLE_PICKUP_TASKS: !Ref PickupTasksTable
+          TABLE_OPERATIONS: !Ref OperationsTable
+      Policies:
+        - Statement:
+            - Sid: LeastPrivilegeDynamoDbAccess
+              Effect: Allow
+              Action:
+                - dynamodb:GetItem
+                - dynamodb:PutItem
+                - dynamodb:UpdateItem
+                - dynamodb:Query
+                - dynamodb:ConditionCheckItem
+                - dynamodb:DescribeTable
+                - dynamodb:ListTables
+              Resource:
+                - !GetAtt CentersTable.Arn
+                - !Sub ${CentersTable.Arn}/index/*
+                - !GetAtt SheltersTable.Arn
+                - !Sub ${SheltersTable.Arn}/index/*
+                - !GetAtt InventoryTable.Arn
+                - !Sub ${InventoryTable.Arn}/index/*
+                - !GetAtt ShelterDemandTable.Arn
+                - !Sub ${ShelterDemandTable.Arn}/index/*
+                - !GetAtt PickupTasksTable.Arn
+                - !Sub ${PickupTasksTable.Arn}/index/*
+                - !GetAtt OperationsTable.Arn
+                - !Sub ${OperationsTable.Arn}/index/*
+            - Sid: LeastPrivilegeCognitoAdminRoles
+              Effect: Allow
+              Action:
+                - cognito-idp:ListUsers
+                - cognito-idp:AdminGetUser
+                - cognito-idp:AdminAddUserToGroup
+                - cognito-idp:AdminRemoveUserFromGroup
+                - cognito-idp:AdminListGroupsForUser
+              Resource: !GetAtt CognitoUserPool.Arn
+      Events:
+        ApiProxy:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref BlanketRunHttpApi
+            Path: /{proxy+}
+            Method: ANY
+    Metadata:
+      BuildMethod: esbuild
+      BuildProperties:
+        Minify: true
+        Target: node26
+        Format: cjs
+        Sourcemap: true
+        EntryPoints:
+          - src/lambda.ts
+
+  OperationsStreamFunction:
+    Type: AWS::Serverless::Function
+    DependsOn: StreamFunctionLogGroup
+    Properties:
+      FunctionName: !Sub blanket-run-${EnvironmentName}-operations-stream
+      CodeUri: ../backend
+      Handler: streamHandler.handler
+      Policies:
+        - Statement:
+            - Sid: OperationsStreamRead
+              Effect: Allow
+              Action:
+                - dynamodb:GetRecords
+                - dynamodb:GetShardIterator
+                - dynamodb:DescribeStream
+                - dynamodb:ListStreams
+              Resource: !GetAtt OperationsTable.StreamArn
+      Events:
+        OperationsAuditStream:
+          Type: DynamoDB
+          Properties:
+            Stream: !GetAtt OperationsTable.StreamArn
+            StartingPosition: LATEST
+            BatchSize: 10
+    Metadata:
+      BuildMethod: esbuild
+      BuildProperties:
+        Minify: true
+        Target: node26
+        Format: cjs
+        Sourcemap: true
+        EntryPoints:
+          - src/streamHandler.ts
+
+Outputs:
+  ApiUrl:
+    Description: API Gateway HTTP API endpoint URL
+    Value: !Sub https://${BlanketRunHttpApi}.execute-api.${AWS::Region}.amazonaws.com
+  CognitoUserPoolId:
+    Description: Cognito User Pool ID
+    Value: !Ref CognitoUserPool
+  CognitoClientId:
+    Description: Cognito App Client ID
+    Value: !Ref CognitoUserPoolClient
+  AwsRegion:
+    Description: Deployed AWS Region
+    Value: !Ref AWS::Region
+  CentersTableName:
+    Value: !Ref CentersTable
+  SheltersTableName:
+    Value: !Ref SheltersTable
+  InventoryTableName:
+    Value: !Ref InventoryTable
+  ShelterDemandTableName:
+    Value: !Ref ShelterDemandTable
+  PickupTasksTableName:
+    Value: !Ref PickupTasksTable
+  OperationsTableName:
+    Value: !Ref OperationsTable
