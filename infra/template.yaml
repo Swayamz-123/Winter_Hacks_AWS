@@ -377,7 +377,6 @@ Resources:
                 - dynamodb:Query
                 - dynamodb:ConditionCheckItem
                 - dynamodb:DescribeTable
-                - dynamodb:ListTables
               Resource:
                 - !GetAtt CentersTable.Arn
                 - !Sub ${CentersTable.Arn}/index/*

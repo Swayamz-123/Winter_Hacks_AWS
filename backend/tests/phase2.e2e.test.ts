@@ -1,16 +1,22 @@
 import { randomUUID } from 'node:crypto';
-import { ListTablesCommand } from '@aws-sdk/client-dynamodb';
+import { DescribeTableCommand } from '@aws-sdk/client-dynamodb';
 import request from 'supertest';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app.js';
 import { dynamoDbClient, TABLE_NAMES } from '../src/config/dynamodb.js';
+import { env } from '../src/config/env.js';
 import { ensureLocalTables } from '../src/db/tables.js';
 import { issueDevToken } from '../src/services/auth.service.js';
 
 async function checkDynamoAvailable(): Promise<boolean> {
   try {
-    await dynamoDbClient.send(new ListTablesCommand({ Limit: 1 }));
-    await ensureLocalTables(dynamoDbClient, TABLE_NAMES);
+    if (env.DYNAMODB_ENDPOINT) {
+      await ensureLocalTables(dynamoDbClient, TABLE_NAMES);
+      return true;
+    }
+    await dynamoDbClient.send(
+      new DescribeTableCommand({ TableName: TABLE_NAMES.centers }),
+    );
     return true;
   } catch {
     return false;
@@ -81,7 +87,7 @@ describe.skipIf(!dynamoAvailable)(
         });
       expect(shelterBRes.status).toBe(201);
       shelterBId = shelterBRes.body.shelter.shelterId;
-    });
+    }, 30_000);
 
     it('enforces center manager ownership, inventory invariants, and idempotency', async () => {
       const forbiddenRes = await request(app)
@@ -132,7 +138,7 @@ describe.skipIf(!dynamoAvailable)(
         .set('Authorization', `Bearer ${managerToken}`)
         .send({ itemType: 'BLANKETS', quantity: 95 });
       expect(overWriteOff.status).toBe(409);
-    });
+    }, 30_000);
 
     it('handles suggestions, allocation confirmation, 50 simultaneous volunteer claims, and lifecycle', async () => {
       // Register demand at Shelter A (60) and Shelter B (50)
@@ -237,7 +243,7 @@ describe.skipIf(!dynamoAvailable)(
         distributedQty: 25,
         writtenOffQty: 10,
       });
-    }, 30_000);
+    }, 120_000);
 
     it('detects over-allocation on demand reduction and supports cancellation + reassignment', async () => {
       // Confirm two more OPEN pickups of 15 and 10 blankets for Shelter A (total fulfilled 25 + allocated 25 = 50)
@@ -310,6 +316,6 @@ describe.skipIf(!dynamoAvailable)(
         .set('Authorization', `Bearer ${adminToken}`);
       expect(auditsRes.status).toBe(200);
       expect(auditsRes.body.audits.length).toBeGreaterThan(0);
-    }, 30_000);
+    }, 60_000);
   },
 );
