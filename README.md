@@ -60,3 +60,10 @@ docker compose down
 - `npm run preview` — Preview production build locally
 - `npm run lint` — Run ESLint
 
+### Teammate Guides
+
+- **Local Docker setup:** [start.md](start.md)
+- **AWS deployment runbook (Amplify + SAM + IAM):** [docs/deployment-guide.md](docs/deployment-guide.md)
+- **AWS account & security setup:** [docs/aws-setup.md](docs/aws-setup.md)
+- **Team Git workflow:** [docs/team-workflow.md](docs/team-workflow.md)
+
