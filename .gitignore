@@ -21,6 +21,7 @@ coverage/
 
 # Docker-generated artifacts
 .docker/
+.aws-sam/
 *.docker-build.log
 compose.override.yaml
 docker-compose.override.yaml

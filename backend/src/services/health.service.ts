@@ -1,5 +1,5 @@
-import { ListTablesCommand } from '@aws-sdk/client-dynamodb';
-import { dynamoDbClient } from '../config/dynamodb.js';
+import { DescribeTableCommand } from '@aws-sdk/client-dynamodb';
+import { dynamoDbClient, TABLE_NAMES } from '../config/dynamodb.js';
 import { env } from '../config/env.js';
 import type { HealthResponse } from '../types/health.js';
 
@@ -24,10 +24,18 @@ export function getHealthStatus(): HealthResponse {
 }
 
 /**
- * Verifies live connectivity to DynamoDB (local emulator or AWS managed).
+ * Verifies live connectivity to all six configured DynamoDB tables using least-privilege DescribeTable.
  */
 export async function getDatabaseHealthStatus(): Promise<DbHealthResponse> {
-  const result = await dynamoDbClient.send(new ListTablesCommand({ Limit: 20 }));
+  const configuredTables = Object.values(TABLE_NAMES);
+  const described = await Promise.all(
+    configuredTables.map(async (tableName) => {
+      const res = await dynamoDbClient.send(
+        new DescribeTableCommand({ TableName: tableName }),
+      );
+      return res.Table?.TableName ?? tableName;
+    }),
+  );
 
   return {
     ...getHealthStatus(),
@@ -35,7 +43,7 @@ export async function getDatabaseHealthStatus(): Promise<DbHealthResponse> {
       status: 'connected',
       region: env.AWS_REGION,
       endpoint: env.DYNAMODB_ENDPOINT ?? 'aws-managed',
-      tables: result.TableNames ?? [],
+      tables: described.sort(),
     },
   };
 }
