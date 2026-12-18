@@ -13,4 +13,11 @@ export const confirmAllocationSchema = z.object({
   quantity: z.number().int().positive().max(100000),
 });
 
+export const approveReallocationSchema = z.object({
+  pickupId: z.string().trim().min(1),
+  targetShelterId: z.string().trim().min(1),
+  quantity: z.number().int().positive().max(100000),
+});
+
 export type ConfirmAllocationInput = z.infer<typeof confirmAllocationSchema>;
+export type ApproveReallocationInput = z.infer<typeof approveReallocationSchema>;

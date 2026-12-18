@@ -301,6 +301,49 @@ Resources:
         StreamViewType: NEW_IMAGE
 
   # ============================================================
+  # Amazon S3 (Private Delivery Evidence Storage) + Stream DLQ
+  # ============================================================
+  DeliveryEvidenceBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Sub blanket-run-${EnvironmentName}-evidence-${AWS::AccountId}
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      CorsConfiguration:
+        CorsRules:
+          - AllowedHeaders:
+              - '*'
+            AllowedMethods:
+              - GET
+              - PUT
+            AllowedOrigins:
+              - !Ref AllowedOrigin
+            MaxAge: 300
+      LifecycleConfiguration:
+        Rules:
+          - Id: ExpireEvidenceAfter90Days
+            Status: Enabled
+            ExpirationInDays: 90
+
+  StreamDeadLetterQueue:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: !Sub blanket-run-${EnvironmentName}-stream-dlq
+      MessageRetentionPeriod: 1209600
+
+  OpsAlertTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      TopicName: !Sub blanket-run-${EnvironmentName}-ops-alerts
+
+  # ============================================================
   # Amazon CloudWatch Log Groups (14-Day Cost-Safe Retention)
   # ============================================================
   HttpApiLogGroup:
@@ -366,6 +409,8 @@ Resources:
           TABLE_SHELTER_DEMAND: !Ref ShelterDemandTable
           TABLE_PICKUP_TASKS: !Ref PickupTasksTable
           TABLE_OPERATIONS: !Ref OperationsTable
+          EVIDENCE_BUCKET_NAME: !Ref DeliveryEvidenceBucket
+          SNS_TOPIC_ARN: !Ref OpsAlertTopic
       Policies:
         - Statement:
             - Sid: LeastPrivilegeDynamoDbAccess
@@ -390,6 +435,12 @@ Resources:
                 - !Sub ${PickupTasksTable.Arn}/index/*
                 - !GetAtt OperationsTable.Arn
                 - !Sub ${OperationsTable.Arn}/index/*
+            - Sid: LeastPrivilegeEvidenceBucketAccess
+              Effect: Allow
+              Action:
+                - s3:PutObject
+                - s3:GetObject
+              Resource: !Sub ${DeliveryEvidenceBucket.Arn}/evidence/*
             - Sid: LeastPrivilegeCognitoAdminRoles
               Effect: Allow
               Action:
@@ -425,6 +476,17 @@ Resources:
       FunctionName: !Sub blanket-run-${EnvironmentName}-operations-stream
       CodeUri: ../backend
       Handler: streamHandler.handler
+      Environment:
+        Variables:
+          AUTH_MODE: cognito
+          COGNITO_USER_POOL_ID: !Ref CognitoUserPool
+          COGNITO_CLIENT_ID: !Ref CognitoUserPoolClient
+          TABLE_CENTERS: !Ref CentersTable
+          TABLE_SHELTERS: !Ref SheltersTable
+          TABLE_INVENTORY: !Ref InventoryTable
+          TABLE_SHELTER_DEMAND: !Ref ShelterDemandTable
+          TABLE_PICKUP_TASKS: !Ref PickupTasksTable
+          TABLE_OPERATIONS: !Ref OperationsTable
       Policies:
         - Statement:
             - Sid: OperationsStreamRead
@@ -435,6 +497,22 @@ Resources:
                 - dynamodb:DescribeStream
                 - dynamodb:ListStreams
               Resource: !GetAtt OperationsTable.StreamArn
+            - Sid: OperationsStreamNotificationMaterialize
+              Effect: Allow
+              Action:
+                - dynamodb:GetItem
+                - dynamodb:PutItem
+                - dynamodb:Query
+              Resource:
+                - !GetAtt CentersTable.Arn
+                - !GetAtt SheltersTable.Arn
+                - !GetAtt PickupTasksTable.Arn
+                - !GetAtt OperationsTable.Arn
+            - Sid: StreamDlqSend
+              Effect: Allow
+              Action:
+                - sqs:SendMessage
+              Resource: !GetAtt StreamDeadLetterQueue.Arn
       Events:
         OperationsAuditStream:
           Type: DynamoDB
@@ -442,6 +520,13 @@ Resources:
             Stream: !GetAtt OperationsTable.StreamArn
             StartingPosition: LATEST
             BatchSize: 10
+            MaximumRetryAttempts: 3
+            BisectBatchOnFunctionError: true
+            FunctionResponseTypes:
+              - ReportBatchItemFailures
+            DestinationConfig:
+              OnFailure:
+                Destination: !GetAtt StreamDeadLetterQueue.Arn
     Metadata:
       BuildMethod: esbuild
       BuildProperties:
@@ -451,6 +536,85 @@ Resources:
         Sourcemap: true
         EntryPoints:
           - src/streamHandler.ts
+
+  # ============================================================
+  # Amazon CloudWatch Alarms (Errors, Throttles, Stream DLQ)
+  # ============================================================
+  ApiLambdaErrorsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub blanket-run-${EnvironmentName}-api-errors
+      AlarmDescription: Alerts when BlanketRunApiFunction records invocation errors
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions:
+        - Name: FunctionName
+          Value: !Ref BlanketRunApiFunction
+      Statistic: Sum
+      Period: 60
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - !Ref OpsAlertTopic
+
+  ApiLambdaThrottlesAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub blanket-run-${EnvironmentName}-api-throttles
+      AlarmDescription: Alerts when BlanketRunApiFunction is throttled
+      Namespace: AWS/Lambda
+      MetricName: Throttles
+      Dimensions:
+        - Name: FunctionName
+          Value: !Ref BlanketRunApiFunction
+      Statistic: Sum
+      Period: 60
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - !Ref OpsAlertTopic
+
+  StreamLambdaErrorsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub blanket-run-${EnvironmentName}-stream-errors
+      AlarmDescription: Alerts when OperationsStreamFunction fails processing audit records
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions:
+        - Name: FunctionName
+          Value: !Ref OperationsStreamFunction
+      Statistic: Sum
+      Period: 60
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - !Ref OpsAlertTopic
+
+  StreamDlqVisibleAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub blanket-run-${EnvironmentName}-stream-dlq-nonempty
+      AlarmDescription: Alerts when failed DynamoDB Stream batches land in the DLQ
+      Namespace: AWS/SQS
+      MetricName: ApproximateNumberOfMessagesVisible
+      Dimensions:
+        - Name: QueueName
+          Value: !GetAtt StreamDeadLetterQueue.QueueName
+      Statistic: Maximum
+      Period: 60
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - !Ref OpsAlertTopic
 
 Outputs:
   ApiUrl:
@@ -462,6 +626,12 @@ Outputs:
   CognitoClientId:
     Description: Cognito App Client ID
     Value: !Ref CognitoUserPoolClient
+  EvidenceBucketName:
+    Description: Private S3 bucket for delivery evidence
+    Value: !Ref DeliveryEvidenceBucket
+  OpsAlertTopicArn:
+    Description: SNS topic for CloudWatch alarms
+    Value: !Ref OpsAlertTopic
   AwsRegion:
     Description: Deployed AWS Region
     Value: !Ref AWS::Region

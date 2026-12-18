@@ -84,6 +84,15 @@ export interface DemandRecord {
   overAllocatedQty: number;
 }
 
+export interface DeliveryEvidence {
+  objectKey: string;
+  contentType: string;
+  sizeBytes: number;
+  uploadedBy: string;
+  uploadedAt: string;
+  note?: string;
+}
+
 export interface PickupTask {
   pickupId: string;
   region: string;
@@ -96,6 +105,9 @@ export interface PickupTask {
   volunteerId?: string;
   distanceKm: number;
   version: number;
+  evidence?: DeliveryEvidence;
+  deliveryConfirmedBy?: string;
+  deliveryConfirmedAt?: string;
   createdAt: string;
   claimedAt?: string;
   collectedAt?: string;
@@ -108,6 +120,7 @@ export interface PickupTask {
     'shelterId' | 'name' | 'address' | 'latitude' | 'longitude' | 'priority'
   >;
   volunteerDistanceKm?: number;
+  centerAvailableQty?: number;
 }
 
 export interface AllocationSuggestion {
@@ -122,6 +135,29 @@ export interface AllocationSuggestion {
   distanceKm: number;
   remainingDemandBefore: number;
   remainingDemandAfter: number;
+  reason: string;
+}
+
+export interface ReallocationRecommendation {
+  recommendationKey: string;
+  pickupId: string;
+  pickupStatus: 'OPEN' | 'CLAIMED';
+  mode: 'FULL_REASSIGN' | 'SPLIT_OPEN_PICKUP';
+  centerId: string;
+  centerName: string;
+  sourceShelterId: string;
+  sourceShelterName: string;
+  targetShelterId: string;
+  targetShelterName: string;
+  targetShelterPriority: number;
+  region: string;
+  itemType: ItemType;
+  suggestedQty: number;
+  sourceExcessQty: number;
+  targetRemainingDemand: number;
+  distanceKm: number;
+  impactScore: number;
+  feasibility: 'HIGH' | 'MEDIUM';
   reason: string;
 }
 

@@ -1,8 +1,15 @@
 import { createHash, randomUUID } from 'node:crypto';
+import {
+  type DynamoDBDocumentClient,
+  TransactWriteCommand,
+  type TransactWriteCommandInput,
+} from '@aws-sdk/lib-dynamodb';
 import { TABLE_NAMES } from '../config/dynamodb.js';
 import { AppError } from '../middleware/notFound.middleware.js';
+import { mapDynamoError } from '../repositories/base.repository.js';
 import { OperationRepository } from '../repositories/operation.repository.js';
 import type { OperationRecord, UserRole } from '../types/domain.js';
+import { dispatchLocalAuditNotification } from './notification.service.js';
 
 const DEFAULT_IDEMPOTENCY_TTL_SECONDS = 60 * 60 * 24;
 
@@ -12,11 +19,27 @@ export interface IdempotentReplay<T> {
 }
 
 /**
- * Computes a deterministic SHA-256 hash of the action and normalized payload.
+ * Recursively canonicalizes JSON values with sorted object keys so hash comparison is key-order independent.
+ */
+function canonicalize(value: unknown): unknown {
+  if (Array.isArray(value)) {
+    return value.map(canonicalize);
+  }
+  if (value !== null && typeof value === 'object') {
+    const entries = Object.entries(value as Record<string, unknown>)
+      .filter(([, v]) => v !== undefined)
+      .sort(([a], [b]) => a.localeCompare(b));
+    return Object.fromEntries(entries.map(([k, v]) => [k, canonicalize(v)]));
+  }
+  return value;
+}
+
+/**
+ * Computes a deterministic SHA-256 hash of the action and canonicalized payload.
  */
 export function computeRequestHash(action: string, payload: unknown): string {
   return createHash('sha256')
-    .update(JSON.stringify({ action, payload }))
+    .update(JSON.stringify(canonicalize({ action, payload })))
     .digest('hex');
 }
 
@@ -55,6 +78,52 @@ export async function checkIdempotency<T>(
     statusCode: existing.responseStatus,
     body: JSON.parse(existing.responseBody) as T,
   };
+}
+
+/**
+ * Executes a DynamoDB TransactWriteCommand and resolves concurrent duplicate idempotent retries cleanly.
+ */
+export async function executeIdempotentTransaction<T>(params: {
+  client: DynamoDBDocumentClient;
+  operationRepo: OperationRepository;
+  transactItems: NonNullable<TransactWriteCommandInput['TransactItems']>;
+  actorId: string;
+  idempotencyKey: string | undefined;
+  requestHash: string;
+  responseStatus: number;
+  responseBody: T;
+  conflictMessage: string;
+}): Promise<IdempotentReplay<T>> {
+  try {
+    await params.client.send(
+      new TransactWriteCommand({ TransactItems: params.transactItems }),
+    );
+
+    for (const item of params.transactItems) {
+      if (
+        'Put' in item &&
+        item.Put?.Item &&
+        (item.Put.Item as OperationRecord).recordType === 'AUDIT'
+      ) {
+        await dispatchLocalAuditNotification(item.Put.Item as OperationRecord);
+      }
+    }
+
+    return { statusCode: params.responseStatus, body: params.responseBody };
+  } catch (error) {
+    if (params.idempotencyKey) {
+      const replay = await checkIdempotency<T>(
+        params.operationRepo,
+        params.actorId,
+        params.idempotencyKey,
+        params.requestHash,
+      );
+      if (replay) {
+        return replay;
+      }
+    }
+    mapDynamoError(error, params.conflictMessage);
+  }
 }
 
 export interface AuditInput {

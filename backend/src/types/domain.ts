@@ -81,6 +81,15 @@ export interface ShelterDemandRecord {
   updatedAt: string;
 }
 
+export interface DeliveryEvidence {
+  objectKey: string;
+  contentType: string;
+  sizeBytes: number;
+  uploadedBy: string;
+  uploadedAt: string;
+  note?: string;
+}
+
 export interface PickupTask {
   pickupId: string;
   region: string;
@@ -93,6 +102,9 @@ export interface PickupTask {
   volunteerId?: string;
   distanceKm: number;
   version: number;
+  evidence?: DeliveryEvidence;
+  deliveryConfirmedBy?: string;
+  deliveryConfirmedAt?: string;
   createdAt: string;
   claimedAt?: string;
   collectedAt?: string;

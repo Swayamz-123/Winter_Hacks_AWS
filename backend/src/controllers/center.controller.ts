@@ -17,7 +17,7 @@ export async function listCenters(req: Request, res: Response): Promise<void> {
 
 export async function getCenter(req: Request, res: Response): Promise<void> {
   const centerId = req.params.centerId as string;
-  const details = await centerService.getCenterDetails(centerId);
+  const details = await centerService.getCenterDetails(centerId, req.user!);
   res.status(200).json(details);
 }
 

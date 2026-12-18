@@ -1,11 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Hand, MapPin, RefreshCw } from 'lucide-react';
+import { Hand, LocateFixed, MapPin, RefreshCw } from 'lucide-react';
 import { useState } from 'react';
 import { StatusBadge } from '../../components/StatusBadge';
 import { ApiError } from '../../services/apiClient';
 import { ITEM_TYPES, type ItemType } from '../../types/domain';
 import { queryKeys } from '../../utils/queryKeys';
-import { claimPickup, listOpenPickups } from './pickupService';
+import { PickupMap } from './PickupMap';
+import { claimPickup, listOpenPickups, type PickupSortBy } from './pickupService';
 
 export function OpenPickupsPanel({ canClaim }: { canClaim: boolean }) {
   const queryClient = useQueryClient();
@@ -14,20 +15,26 @@ export function OpenPickupsPanel({ canClaim }: { canClaim: boolean }) {
   const [lat, setLat] = useState('');
   const [lng, setLng] = useState('');
   const [maxDistanceKm, setMaxDistanceKm] = useState('');
+  const [sortBy, setSortBy] = useState<PickupSortBy>('urgency');
+  const [selectedPickupId, setSelectedPickupId] = useState<string | null>(null);
+  const [locationNotice, setLocationNotice] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(
     null,
   );
 
+  const hasCoords = Boolean(lat.trim() && lng.trim());
   const filters = {
     region: region.trim() || 'default',
     ...(itemType ? { itemType } : {}),
-    ...(lat.trim() && lng.trim() ? { lat: lat.trim(), lng: lng.trim() } : {}),
+    ...(hasCoords ? { lat: lat.trim(), lng: lng.trim() } : {}),
     ...(maxDistanceKm.trim() ? { maxDistanceKm: maxDistanceKm.trim() } : {}),
+    sortBy,
   };
 
   const openQuery = useQuery({
     queryKey: queryKeys.openPickups(filters),
     queryFn: () => listOpenPickups(filters),
+    refetchInterval: 12_000,
   });
 
   const claimMutation = useMutation({
@@ -51,29 +58,75 @@ export function OpenPickupsPanel({ canClaim }: { canClaim: boolean }) {
     },
   });
 
+  function requestBrowserLocation() {
+    if (!('geolocation' in navigator)) {
+      setLocationNotice(
+        'Browser geolocation is unavailable. Showing all region pickups; you may enter approximate coordinates manually.',
+      );
+      return;
+    }
+
+    setLocationNotice('Requesting approximate location...');
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        // Round to ~10m-100m precision to avoid storing/sending unnecessarily exact coordinates
+        setLat(pos.coords.latitude.toFixed(4));
+        setLng(pos.coords.longitude.toFixed(4));
+        setSortBy('distance');
+        setLocationNotice('Using your approximate browser location to compute distances.');
+      },
+      () => {
+        setLocationNotice(
+          'Location permission denied — showing all pickups in region. You can still sort by urgency or enter coordinates manually.',
+        );
+      },
+      { enableHighAccuracy: false, timeout: 7000 },
+    );
+  }
+
   const pickups = openQuery.data?.pickups ?? [];
+  const parsedVolunteerCoords =
+    hasCoords && Number.isFinite(Number(lat)) && Number.isFinite(Number(lng))
+      ? { lat: Number(lat), lng: Number(lng) }
+      : null;
 
   return (
-    <section className="card">
+    <section className="card stack-md">
       <div className="card-header">
         <div className="card-title-row">
           <MapPin size={18} aria-hidden="true" />
           <h2>Available OPEN Pickups</h2>
         </div>
-        <button
-          type="button"
-          className="refresh-button"
-          onClick={() => void openQuery.refetch()}
-          disabled={openQuery.isFetching}
-        >
-          <RefreshCw
-            size={14}
-            className={openQuery.isFetching ? 'spin' : undefined}
-            aria-hidden="true"
-          />
-          <span>Refresh</span>
-        </button>
+        <div className="inline-controls">
+          <button
+            type="button"
+            className="refresh-button"
+            onClick={requestBrowserLocation}
+          >
+            <LocateFixed size={14} aria-hidden="true" />
+            <span>Use My Location</span>
+          </button>
+          <button
+            type="button"
+            className="refresh-button"
+            onClick={() => void openQuery.refetch()}
+            disabled={openQuery.isFetching}
+          >
+            <RefreshCw
+              size={14}
+              className={openQuery.isFetching ? 'spin' : undefined}
+              aria-hidden="true"
+            />
+            <span>Refresh</span>
+          </button>
+        </div>
       </div>
+
+      {locationNotice && (
+        <div className="status-banner status-ok" role="status">
+          <span>{locationNotice}</span>
+        </div>
+      )}
 
       <div className="form-grid">
         <label className="field">
@@ -92,6 +145,17 @@ export function OpenPickupsPanel({ canClaim }: { canClaim: boolean }) {
                 {t}
               </option>
             ))}
+          </select>
+        </label>
+        <label className="field">
+          <span>Sort By</span>
+          <select
+            value={sortBy}
+            onChange={(e) => setSortBy(e.target.value as PickupSortBy)}
+          >
+            <option value="urgency">Shelter Urgency</option>
+            <option value="distance">Distance (Nearest)</option>
+            <option value="availability">Bundle Qty / Availability</option>
           </select>
         </label>
         <label className="field">
@@ -135,6 +199,15 @@ export function OpenPickupsPanel({ canClaim }: { canClaim: boolean }) {
         </div>
       )}
 
+      {pickups.length > 0 && (
+        <PickupMap
+          pickups={pickups}
+          volunteerCoords={parsedVolunteerCoords}
+          selectedPickupId={selectedPickupId}
+          onSelectPickup={setSelectedPickupId}
+        />
+      )}
+
       {openQuery.isLoading ? (
         <p className="status-text">Loading OPEN pickups...</p>
       ) : pickups.length === 0 ? (
@@ -146,53 +219,85 @@ export function OpenPickupsPanel({ canClaim }: { canClaim: boolean }) {
               <tr>
                 <th>Pickup</th>
                 <th>From Center</th>
-                <th>To Shelter</th>
+                <th>To Shelter (Urgency)</th>
                 <th>Item &amp; Qty</th>
-                <th>Route Distance</th>
+                <th>Distance</th>
                 <th>Status</th>
                 {canClaim && <th>Action</th>}
               </tr>
             </thead>
             <tbody>
-              {pickups.map((p) => (
-                <tr key={p.pickupId}>
-                  <td>
-                    <code>{p.pickupId.slice(0, 8)}</code>
-                  </td>
-                  <td>{p.center?.name ?? p.centerId.slice(0, 8)}</td>
-                  <td>{p.shelter?.name ?? p.shelterId.slice(0, 8)}</td>
-                  <td>
-                    <strong>
-                      {p.quantity} {p.itemType}
-                    </strong>
-                  </td>
-                  <td>
-                    {p.distanceKm} km
-                    {p.volunteerDistanceKm !== undefined && (
-                      <div className="muted-text">{p.volunteerDistanceKm} km from you</div>
-                    )}
-                  </td>
-                  <td>
-                    <StatusBadge status={p.status} />
-                  </td>
-                  {canClaim && (
+              {pickups.map((p) => {
+                const isSelected = p.pickupId === selectedPickupId;
+                return (
+                  <tr
+                    key={p.pickupId}
+                    className={isSelected ? 'selected-row' : undefined}
+                    onClick={() => setSelectedPickupId(p.pickupId)}
+                  >
                     <td>
-                      <button
-                        type="button"
-                        className="primary-button"
-                        disabled={claimMutation.isPending}
-                        onClick={() => {
-                          setFeedback(null);
-                          claimMutation.mutate(p.pickupId);
-                        }}
-                      >
-                        <Hand size={14} aria-hidden="true" />
-                        <span>Claim</span>
-                      </button>
+                      <code>{p.pickupId.slice(0, 8)}</code>
                     </td>
-                  )}
-                </tr>
-              ))}
+                    <td>
+                      <strong>{p.center?.name ?? p.centerId.slice(0, 8)}</strong>
+                      {p.center?.address && (
+                        <div className="muted-text">{p.center.address}</div>
+                      )}
+                    </td>
+                    <td>
+                      <strong>{p.shelter?.name ?? p.shelterId.slice(0, 8)}</strong>{' '}
+                      {p.shelter && (
+                        <span
+                          className={`status-badge ${p.shelter.priority === 1 ? 'badge-red' : 'badge-amber'}`}
+                        >
+                          P{p.shelter.priority}
+                        </span>
+                      )}
+                      {p.shelter?.address && (
+                        <div className="muted-text">{p.shelter.address}</div>
+                      )}
+                    </td>
+                    <td>
+                      <strong>
+                        {p.quantity} {p.itemType}
+                      </strong>
+                      {p.centerAvailableQty !== undefined && (
+                        <div className="muted-text">
+                          Center stock avail: {p.centerAvailableQty}
+                        </div>
+                      )}
+                    </td>
+                    <td>
+                      <div>Route: {p.distanceKm} km</div>
+                      {p.volunteerDistanceKm !== undefined && (
+                        <div className="muted-text">
+                          <strong>{p.volunteerDistanceKm} km</strong> from you
+                        </div>
+                      )}
+                    </td>
+                    <td>
+                      <StatusBadge status={p.status} />
+                    </td>
+                    {canClaim && (
+                      <td>
+                        <button
+                          type="button"
+                          className="primary-button"
+                          disabled={claimMutation.isPending}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setFeedback(null);
+                            claimMutation.mutate(p.pickupId);
+                          }}
+                        >
+                          <Hand size={14} aria-hidden="true" />
+                          <span>Claim</span>
+                        </button>
+                      </td>
+                    )}
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>

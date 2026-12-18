@@ -1,12 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import {
   type DynamoDBDocumentClient,
-  TransactWriteCommand,
   type TransactWriteCommandInput,
 } from '@aws-sdk/lib-dynamodb';
 import { docClient, TABLE_NAMES, type TableNames } from '../config/dynamodb.js';
 import { AppError } from '../middleware/notFound.middleware.js';
-import { mapDynamoError } from '../repositories/base.repository.js';
 import { CenterRepository } from '../repositories/center.repository.js';
 import { InventoryRepository } from '../repositories/inventory.repository.js';
 import { OperationRepository } from '../repositories/operation.repository.js';
@@ -26,6 +24,7 @@ import {
   buildIdempotencyTransactItem,
   checkIdempotency,
   computeRequestHash,
+  executeIdempotentTransaction,
 } from './idempotency.service.js';
 
 export interface ConfirmAllocationBody {
@@ -234,12 +233,16 @@ export class AllocationService {
       );
     }
 
-    try {
-      await this.client.send(new TransactWriteCommand({ TransactItems: transactItems }));
-    } catch (error) {
-      mapDynamoError(error, 'Allocation confirmation conflicted with concurrent stock or demand update');
-    }
-
-    return { statusCode: 201, body: responseBody };
+    return executeIdempotentTransaction<ConfirmAllocationBody>({
+      client: this.client,
+      operationRepo: this.operationRepo,
+      transactItems,
+      actorId: actor.userId,
+      idempotencyKey,
+      requestHash,
+      responseStatus: 201,
+      responseBody,
+      conflictMessage: 'Allocation confirmation conflicted with concurrent stock or demand update',
+    });
   }
 }

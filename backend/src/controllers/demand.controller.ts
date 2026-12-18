@@ -8,7 +8,7 @@ const demandService = new DemandService();
 
 export async function listShelterDemands(req: Request, res: Response): Promise<void> {
   const shelterId = req.params.shelterId as string;
-  const demands = await demandService.listShelterDemands(shelterId);
+  const demands = await demandService.listShelterDemands(shelterId, req.user!);
   res.status(200).json({ demands });
 }
 

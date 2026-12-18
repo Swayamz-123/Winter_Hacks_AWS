@@ -56,7 +56,10 @@ export class ShelterService {
     return this.shelterRepo.listByRegion(region);
   }
 
-  async getShelterDetails(shelterId: string): Promise<{
+  async getShelterDetails(
+    shelterId: string,
+    actor?: AuthenticatedUser,
+  ): Promise<{
     shelter: Shelter;
     demands: ShelterDemandRecord[];
     pickups: PickupTask[];
@@ -64,6 +67,18 @@ export class ShelterService {
     const shelter = await this.shelterRepo.getById(shelterId);
     if (!shelter) {
       throw new AppError(`Shelter ${shelterId} not found`, 404, 'SHELTER_NOT_FOUND');
+    }
+
+    if (
+      actor &&
+      actor.role !== 'ADMIN' &&
+      !(actor.role === 'SHELTER_COORDINATOR' && shelter.coordinatorIds.includes(actor.userId))
+    ) {
+      throw new AppError(
+        `User ${actor.userId} is not authorized to inspect shelter ${shelterId}`,
+        403,
+        'FORBIDDEN',
+      );
     }
 
     const [demands, pickups] = await Promise.all([

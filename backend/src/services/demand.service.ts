@@ -1,11 +1,9 @@
 import {
   type DynamoDBDocumentClient,
-  TransactWriteCommand,
   type TransactWriteCommandInput,
 } from '@aws-sdk/lib-dynamodb';
 import { docClient, TABLE_NAMES, type TableNames } from '../config/dynamodb.js';
 import { AppError } from '../middleware/notFound.middleware.js';
-import { mapDynamoError } from '../repositories/base.repository.js';
 import { OperationRepository } from '../repositories/operation.repository.js';
 import { PickupTaskRepository } from '../repositories/pickupTask.repository.js';
 import { ShelterRepository } from '../repositories/shelter.repository.js';
@@ -22,6 +20,7 @@ import {
   buildIdempotencyTransactItem,
   checkIdempotency,
   computeRequestHash,
+  executeIdempotentTransaction,
 } from './idempotency.service.js';
 
 export function computeDemandStatus(
@@ -103,10 +102,17 @@ export class DemandService {
     };
   }
 
-  async listShelterDemands(shelterId: string): Promise<DemandWithMetrics[]> {
-    const shelter = await this.shelterRepo.getById(shelterId);
-    if (!shelter) {
-      throw new AppError(`Shelter ${shelterId} not found`, 404, 'SHELTER_NOT_FOUND');
+  async listShelterDemands(
+    shelterId: string,
+    actor?: AuthenticatedUser,
+  ): Promise<DemandWithMetrics[]> {
+    if (actor) {
+      await this.verifyShelterAuthorization(shelterId, actor);
+    } else {
+      const shelter = await this.shelterRepo.getById(shelterId);
+      if (!shelter) {
+        throw new AppError(`Shelter ${shelterId} not found`, 404, 'SHELTER_NOT_FOUND');
+      }
     }
     const records = await this.demandRepo.listByShelter(shelterId);
     return records.map(withDemandMetrics);
@@ -228,13 +234,17 @@ export class DemandService {
       );
     }
 
-    try {
-      await this.client.send(new TransactWriteCommand({ TransactItems: transactItems }));
-    } catch (error) {
-      mapDynamoError(error, 'Concurrent shelter demand update detected; please retry');
-    }
-
-    return { statusCode: 200, body };
+    return executeIdempotentTransaction<DemandUpdateBody>({
+      client: this.client,
+      operationRepo: this.operationRepo,
+      transactItems,
+      actorId: actor.userId,
+      idempotencyKey,
+      requestHash,
+      responseStatus: 200,
+      responseBody: body,
+      conflictMessage: 'Concurrent shelter demand update detected; please retry',
+    });
   }
 
   async getShelterOverAllocations(

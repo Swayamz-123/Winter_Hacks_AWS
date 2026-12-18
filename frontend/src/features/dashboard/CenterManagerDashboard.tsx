@@ -31,6 +31,7 @@ export function CenterManagerDashboard() {
     queryKey: queryKeys.centerPickups(activeCenterId),
     queryFn: () => listCenterPickups(activeCenterId),
     enabled: Boolean(activeCenterId),
+    refetchInterval: 12_000,
   });
 
   const outgoingPickups = pickupsQuery.data?.pickups ?? [];

@@ -14,7 +14,11 @@ export const queryKeys = {
   allOverAllocations: (region = 'default') => ['over-allocations', 'all', region] as const,
   allocationSuggestions: (region = 'default', itemType?: string) =>
     ['allocations', 'suggestions', region, itemType ?? 'ALL'] as const,
+  reallocationRecommendations: (region = 'default', itemType?: string) =>
+    ['allocations', 'reallocation-recommendations', region, itemType ?? 'ALL'] as const,
   openPickups: (filters: Record<string, unknown>) => ['pickups', 'open', filters] as const,
   myAssignments: ['pickups', 'my-assignments'] as const,
   audits: ['operations', 'audits'] as const,
+  notifications: ['operations', 'notifications'] as const,
+  analytics: (filters: Record<string, unknown>) => ['operations', 'analytics', filters] as const,
 };

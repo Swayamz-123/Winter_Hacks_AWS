@@ -1,6 +1,7 @@
 import request from 'supertest';
 import { describe, expect, it } from 'vitest';
 import { createApp } from '../src/app.js';
+import { parseEnv } from '../src/config/env.js';
 import { issueDevToken, verifyDevToken } from '../src/services/auth.service.js';
 
 describe('Authentication & RBAC', () => {
@@ -55,5 +56,31 @@ describe('Authentication & RBAC', () => {
 
     expect(res.status).toBe(403);
     expect(res.body.error.code).toBe('FORBIDDEN');
+  });
+
+  it('forbids AUTH_MODE=dev in production environment configuration', () => {
+    expect(() =>
+      parseEnv({
+        NODE_ENV: 'production',
+        AUTH_MODE: 'dev',
+      }),
+    ).toThrow(/AUTH_MODE=dev is forbidden/);
+  });
+
+  it('enforces rate limiting on auth endpoints when activated', async () => {
+    const rateLimitedApp = createApp();
+    let hit429 = false;
+    for (let i = 0; i < 35; i += 1) {
+      const res = await request(rateLimitedApp)
+        .post('/api/v1/auth/dev-login')
+        .set('x-enforce-rate-limit', 'true')
+        .send({ userId: 'rate-user', role: 'VOLUNTEER' });
+      if (res.status === 429) {
+        hit429 = true;
+        expect(res.body.error.code).toBe('RATE_LIMIT_EXCEEDED');
+        break;
+      }
+    }
+    expect(hit429).toBe(true);
   });
 });

@@ -1,6 +1,7 @@
 import {
   AdminAddUserToGroupCommand,
   AdminCreateUserCommand,
+  AdminGetUserCommand,
   AdminListGroupsForUserCommand,
   AdminRemoveUserFromGroupCommand,
   AdminSetUserPasswordCommand,
@@ -17,6 +18,8 @@ export interface CognitoTokenClaims {
   sub: string;
   email?: string;
   name?: string;
+  token_use?: string;
+  'cognito:username'?: string;
   'cognito:groups'?: string[];
 }
 
@@ -24,6 +27,10 @@ export interface CognitoTokenClaims {
  * Maps verified Cognito ID token claims to an AuthenticatedUser using role precedence.
  */
 export function mapCognitoClaimsToUser(claims: CognitoTokenClaims): AuthenticatedUser {
+  if (claims.token_use && claims.token_use !== 'id') {
+    throw new AppError('Cognito token_use must be id', 401, 'INVALID_TOKEN');
+  }
+
   const groups = Array.isArray(claims['cognito:groups']) ? claims['cognito:groups'] : [];
 
   // Precedence order matches USER_ROLES: ADMIN > CENTER_MANAGER > SHELTER_COORDINATOR > VOLUNTEER
@@ -45,6 +52,8 @@ export function mapCognitoClaimsToUser(claims: CognitoTokenClaims): Authenticate
 }
 
 let cachedVerifier: ReturnType<typeof CognitoJwtVerifier.create> | undefined;
+const userEnabledCache = new Map<string, { enabled: boolean; expiresAt: number }>();
+const USER_STATUS_CACHE_TTL_MS = 30_000;
 
 function getCognitoVerifier() {
   if (!env.COGNITO_USER_POOL_ID || !env.COGNITO_CLIENT_ID) {
@@ -66,14 +75,72 @@ function getCognitoVerifier() {
   return cachedVerifier;
 }
 
+export type CognitoUserStatusChecker = (username: string) => Promise<boolean>;
+
 /**
- * Verifies a Cognito ID JWT against the configured User Pool and returns role claims.
+ * Checks whether a Cognito user is enabled via AdminGetUser (cached briefly to bound latency).
  */
-export async function verifyCognitoToken(token: string): Promise<AuthenticatedUser> {
+export async function checkCognitoUserEnabled(username: string): Promise<boolean> {
+  const now = Date.now();
+  const cached = userEnabledCache.get(username);
+  if (cached && cached.expiresAt > now) {
+    return cached.enabled;
+  }
+
+  if (!env.COGNITO_USER_POOL_ID) {
+    return true;
+  }
+
+  const client = new CognitoIdentityProviderClient({ region: env.AWS_REGION });
+  try {
+    const res = await client.send(
+      new AdminGetUserCommand({
+        UserPoolId: env.COGNITO_USER_POOL_ID,
+        Username: username,
+      }),
+    );
+    const enabled = res.Enabled ?? true;
+    userEnabledCache.set(username, { enabled, expiresAt: now + USER_STATUS_CACHE_TTL_MS });
+    return enabled;
+  } catch (error) {
+    const errName =
+      typeof error === 'object' && error !== null && 'name' in error
+        ? String((error as { name: unknown }).name)
+        : '';
+    if (errName === 'UserNotFoundException') {
+      return false;
+    }
+    throw error;
+  }
+}
+
+/**
+ * Validates mapped Cognito ID token claims and confirms the user account is enabled.
+ */
+export async function verifyClaimsWithStatus(
+  payload: CognitoTokenClaims,
+  statusChecker: CognitoUserStatusChecker = checkCognitoUserEnabled,
+): Promise<AuthenticatedUser> {
+  const user = mapCognitoClaimsToUser(payload);
+  const lookupUsername = payload['cognito:username'] ?? payload.email ?? payload.sub;
+  const isEnabled = await statusChecker(lookupUsername);
+  if (!isEnabled) {
+    throw new AppError('User account is disabled', 403, 'USER_DISABLED');
+  }
+  return user;
+}
+
+/**
+ * Verifies a Cognito ID JWT against the configured User Pool, validates enabled status, and returns role claims.
+ */
+export async function verifyCognitoToken(
+  token: string,
+  statusChecker: CognitoUserStatusChecker = checkCognitoUserEnabled,
+): Promise<AuthenticatedUser> {
   try {
     const verifier = getCognitoVerifier();
     const payload = (await verifier.verify(token)) as unknown as CognitoTokenClaims;
-    return mapCognitoClaimsToUser(payload);
+    return await verifyClaimsWithStatus(payload, statusChecker);
   } catch (error) {
     if (error instanceof AppError) {
       throw error;
