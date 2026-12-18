@@ -1,10 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, Save } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Eye, Save } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { StatusBadge } from '../../components/StatusBadge';
 import { ApiError } from '../../services/apiClient';
 import { ITEM_TYPES, type ItemType } from '../../types/domain';
 import { queryKeys } from '../../utils/queryKeys';
+import { confirmDeliveryReceipt, getEvidenceViewUrl } from '../pickups/pickupService';
 import {
   getShelterDetails,
   getShelterOverAllocations,
@@ -31,6 +32,7 @@ export function DemandManagerPanel({
     queryKey: queryKeys.shelterDetail(shelterId),
     queryFn: () => getShelterDetails(shelterId),
     enabled: Boolean(shelterId),
+    refetchInterval: 12_000,
   });
 
   const overAllocQuery = useQuery({
@@ -56,6 +58,29 @@ export function DemandManagerPanel({
       setFeedback(err instanceof ApiError ? err.message : 'Failed to update demand');
     },
   });
+
+  const confirmReceiptMutation = useMutation({
+    mutationFn: (pickupId: string) =>
+      confirmDeliveryReceipt(pickupId, 'Confirmed by shelter coordinator'),
+    onSuccess: async (res) => {
+      setFeedback(`Confirmed delivery receipt for pickup ${res.pickup.pickupId.slice(0, 8)}.`);
+      await queryClient.invalidateQueries({ queryKey: queryKeys.shelterDetail(shelterId) });
+      await queryClient.invalidateQueries({ queryKey: ['pickups'] });
+      await queryClient.invalidateQueries({ queryKey: ['inventory'] });
+    },
+    onError: (err) => {
+      setFeedback(err instanceof ApiError ? err.message : 'Receipt confirmation failed');
+    },
+  });
+
+  async function handleViewProof(pickupId: string) {
+    try {
+      const res = await getEvidenceViewUrl(pickupId);
+      window.open(res.viewUrl, '_blank', 'noopener,noreferrer');
+    } catch (err) {
+      setFeedback(err instanceof ApiError ? err.message : 'Unable to open proof');
+    }
+  }
 
   function handleSubmit(e: FormEvent) {
     e.preventDefault();
@@ -192,6 +217,7 @@ export function DemandManagerPanel({
                   <th>Status</th>
                   <th>Volunteer</th>
                   <th>Updated</th>
+                  <th>Receipt / Proof</th>
                 </tr>
               </thead>
               <tbody>
@@ -207,6 +233,35 @@ export function DemandManagerPanel({
                     </td>
                     <td>{p.volunteerId ?? 'Unassigned'}</td>
                     <td>{new Date(p.updatedAt).toLocaleString()}</td>
+                    <td>
+                      <div className="inline-controls">
+                        {p.evidence && (
+                          <button
+                            type="button"
+                            className="refresh-button"
+                            onClick={() => void handleViewProof(p.pickupId)}
+                          >
+                            <Eye size={13} aria-hidden="true" />
+                            <span>Proof</span>
+                          </button>
+                        )}
+                        {canMutate &&
+                        (p.status === 'COLLECTED' || p.status === 'DELIVERED') &&
+                        !p.deliveryConfirmedBy ? (
+                          <button
+                            type="button"
+                            className="primary-button"
+                            disabled={confirmReceiptMutation.isPending}
+                            onClick={() => confirmReceiptMutation.mutate(p.pickupId)}
+                          >
+                            <CheckCircle2 size={13} aria-hidden="true" />
+                            <span>Confirm Receipt</span>
+                          </button>
+                        ) : p.deliveryConfirmedBy ? (
+                          <span className="status-badge badge-green">Receipt Verified</span>
+                        ) : null}
+                      </div>
+                    </td>
                   </tr>
                 ))}
               </tbody>

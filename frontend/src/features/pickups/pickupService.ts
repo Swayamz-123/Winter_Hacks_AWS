@@ -1,12 +1,15 @@
 import { apiFetch, generateIdempotencyKey } from '../../services/apiClient';
 import type { AuditEvent, ItemType, PickupTask } from '../../types/domain';
 
+export type PickupSortBy = 'distance' | 'urgency' | 'availability';
+
 export interface OpenPickupsFilters {
   region?: string;
   itemType?: ItemType | '';
   lat?: string;
   lng?: string;
   maxDistanceKm?: string;
+  sortBy?: PickupSortBy;
 }
 
 export function listOpenPickups(
@@ -18,6 +21,7 @@ export function listOpenPickups(
   if (filters.lat) params.set('lat', filters.lat);
   if (filters.lng) params.set('lng', filters.lng);
   if (filters.maxDistanceKm) params.set('maxDistanceKm', filters.maxDistanceKm);
+  if (filters.sortBy) params.set('sortBy', filters.sortBy);
 
   return apiFetch<{ pickups: PickupTask[] }>(`/pickups/open?${params.toString()}`);
 }
@@ -77,4 +81,65 @@ export function reassignPickup(
 
 export function listRecentAudits(limit = 30): Promise<{ audits: AuditEvent[] }> {
   return apiFetch<{ audits: AuditEvent[] }>(`/operations/audits?limit=${limit}`);
+}
+
+export function confirmDeliveryReceipt(
+  pickupId: string,
+  note?: string,
+): Promise<{ pickup: PickupTask }> {
+  return apiFetch<{ pickup: PickupTask }>(`/pickups/${pickupId}/confirm-receipt`, {
+    method: 'POST',
+    body: JSON.stringify(note ? { note } : {}),
+    idempotencyKey: generateIdempotencyKey('confirm-receipt'),
+  });
+}
+
+export function getEvidenceStatus(): Promise<{ enabled: boolean }> {
+  return apiFetch<{ enabled: boolean }>('/pickups/evidence/status');
+}
+
+export function createEvidenceUploadUrl(
+  pickupId: string,
+  payload: { contentType: string; sizeBytes: number; fileName: string },
+): Promise<{
+  uploadUrl: string;
+  objectKey: string;
+  expiresInSeconds: number;
+  requiredHeaders: { 'Content-Type': string };
+}> {
+  return apiFetch(`/pickups/${pickupId}/evidence/upload-url`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function uploadEvidenceFileToS3(
+  uploadUrl: string,
+  file: File,
+  requiredHeaders: { 'Content-Type': string },
+): Promise<void> {
+  const res = await fetch(uploadUrl, {
+    method: 'PUT',
+    headers: requiredHeaders,
+    body: file,
+  });
+  if (!res.ok) {
+    throw new Error(`Direct S3 upload failed with status ${res.status}`);
+  }
+}
+
+export function recordEvidenceMetadata(
+  pickupId: string,
+  payload: { objectKey: string; contentType: string; sizeBytes: number; note?: string },
+): Promise<{ pickup: PickupTask }> {
+  return apiFetch<{ pickup: PickupTask }>(`/pickups/${pickupId}/evidence`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export function getEvidenceViewUrl(
+  pickupId: string,
+): Promise<{ viewUrl: string; expiresInSeconds: number }> {
+  return apiFetch(`/pickups/${pickupId}/evidence/view-url`);
 }

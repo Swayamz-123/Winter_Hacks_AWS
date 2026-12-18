@@ -20,7 +20,7 @@ export async function listShelters(req: Request, res: Response): Promise<void> {
 
 export async function getShelter(req: Request, res: Response): Promise<void> {
   const shelterId = req.params.shelterId as string;
-  const details = await shelterService.getShelterDetails(shelterId);
+  const details = await shelterService.getShelterDetails(shelterId, req.user!);
   res.status(200).json(details);
 }
 

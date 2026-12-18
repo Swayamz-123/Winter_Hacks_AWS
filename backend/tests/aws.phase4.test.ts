@@ -1,10 +1,13 @@
 import type { APIGatewayProxyEventV2, Context, DynamoDBStreamEvent } from 'aws-lambda';
 import { describe, expect, it, vi } from 'vitest';
 import { handler as apiLambdaHandler } from '../src/lambda.js';
-import { mapCognitoClaimsToUser } from '../src/services/cognito.service.js';
 import {
-  handler as streamLambdaHandler,
+  mapCognitoClaimsToUser,
+  verifyClaimsWithStatus,
+} from '../src/services/cognito.service.js';
+import {
   parseOperationsStreamEvent,
+  processOperationsStream,
 } from '../src/streamHandler.js';
 import { createUserSchema } from '../src/validators/auth.validator.js';
 
@@ -33,6 +36,39 @@ describe('Phase 4 AWS Cognito & Lambda Integration', () => {
         'cognito:groups': ['UNKNOWN_GROUP'],
       }),
     ).toThrow(/not assigned to a valid Blanket Run role group/);
+
+    expect(() =>
+      mapCognitoClaimsToUser({
+        sub: 'user-sub-4',
+        token_use: 'access',
+        'cognito:groups': ['ADMIN'],
+      }),
+    ).toThrow(/token_use must be id/);
+  });
+
+  it('rejects disabled Cognito users even with valid role claims', async () => {
+    await expect(
+      verifyClaimsWithStatus(
+        {
+          sub: 'disabled-sub',
+          email: 'disabled@example.com',
+          token_use: 'id',
+          'cognito:groups': ['ADMIN'],
+        },
+        async () => false,
+      ),
+    ).rejects.toThrow(/disabled/i);
+
+    const activeUser = await verifyClaimsWithStatus(
+      {
+        sub: 'active-sub',
+        email: 'active@example.com',
+        token_use: 'id',
+        'cognito:groups': ['VOLUNTEER'],
+      },
+      async () => true,
+    );
+    expect(activeUser.role).toBe('VOLUNTEER');
   });
 
   it('handles API Gateway HTTP API v2 events through serverless-express v5 and Express 5', async () => {
@@ -123,8 +159,8 @@ describe('Phase 4 AWS Cognito & Lambda Integration', () => {
     });
 
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const res = await streamLambdaHandler(streamEvent);
-    expect(res).toEqual({ processed: 1 });
+    const res = await processOperationsStream(streamEvent, { skipNotifications: true });
+    expect(res).toEqual({ processed: 1, notificationsWritten: 0, batchItemFailures: [] });
     expect(warnSpy).toHaveBeenCalledTimes(1);
     warnSpy.mockRestore();
   });

@@ -15,6 +15,8 @@ import { StatusBadge } from '../../components/StatusBadge';
 import { ApiError } from '../../services/apiClient';
 import { queryKeys } from '../../utils/queryKeys';
 import { AllocationSuggestionsPanel } from '../allocations/AllocationSuggestionsPanel';
+import { ReallocationRecommendationsPanel } from '../allocations/ReallocationRecommendationsPanel';
+import { AnalyticsPanel } from '../analytics/AnalyticsPanel';
 import { AUTH_MODE, listCognitoUsers } from '../auth/authService';
 import { UserManagementPanel } from '../auth/UserManagementPanel';
 import { createCenter, listCenters } from '../centers/centerService';
@@ -22,6 +24,7 @@ import { InventoryPanel } from '../inventory/InventoryPanel';
 import { listCenterInventory } from '../inventory/inventoryService';
 import {
   cancelPickup,
+  getEvidenceViewUrl,
   listRecentAudits,
   reassignPickup,
 } from '../pickups/pickupService';
@@ -324,6 +327,10 @@ export function AdminDashboard() {
 
       <AllocationSuggestionsPanel region={region} />
 
+      <ReallocationRecommendationsPanel region={region} />
+
+      <AnalyticsPanel region={region} centers={centers} shelters={shelters} />
+
       <div className="two-col-grid">
         <section className="card">
           <div className="card-title-row">
@@ -574,6 +581,7 @@ export function AdminDashboard() {
                     <th>Item &amp; Qty</th>
                     <th>Status</th>
                     <th>Volunteer</th>
+                    <th>Evidence</th>
                     <th>Admin Exception Actions</th>
                   </tr>
                 </thead>
@@ -596,6 +604,27 @@ export function AdminDashboard() {
                           <StatusBadge status={p.status} />
                         </td>
                         <td>{p.volunteerId ?? 'Unassigned'}</td>
+                        <td>
+                          {p.evidence ? (
+                            <button
+                              type="button"
+                              className="refresh-button"
+                              onClick={() =>
+                                void getEvidenceViewUrl(p.pickupId)
+                                  .then((res) => window.open(res.viewUrl, '_blank', 'noopener,noreferrer'))
+                                  .catch((err) =>
+                                    setActionFeedback(
+                                      err instanceof Error ? err.message : 'Unable to open proof',
+                                    ),
+                                  )
+                              }
+                            >
+                              View Proof
+                            </button>
+                          ) : (
+                            <span className="muted-text">—</span>
+                          )}
+                        </td>
                         <td>
                           {canModify ? (
                             <div className="inline-controls">
@@ -637,7 +666,15 @@ export function AdminDashboard() {
                                 type="button"
                                 className="danger-button"
                                 disabled={cancelMutation.isPending}
-                                onClick={() => cancelMutation.mutate(p.pickupId)}
+                                onClick={() => {
+                                  if (
+                                    window.confirm(
+                                      `Cancel pickup ${p.pickupId.slice(0, 8)} (${p.quantity} ${p.itemType}) and release reserved stock?`,
+                                    )
+                                  ) {
+                                    cancelMutation.mutate(p.pickupId);
+                                  }
+                                }}
                               >
                                 <XCircle size={14} aria-hidden="true" />
                                 <span>Cancel</span>

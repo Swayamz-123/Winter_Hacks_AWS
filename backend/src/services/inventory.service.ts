@@ -1,11 +1,9 @@
 import {
   type DynamoDBDocumentClient,
-  TransactWriteCommand,
   type TransactWriteCommandInput,
 } from '@aws-sdk/lib-dynamodb';
 import { docClient, TABLE_NAMES, type TableNames } from '../config/dynamodb.js';
 import { AppError } from '../middleware/notFound.middleware.js';
-import { mapDynamoError } from '../repositories/base.repository.js';
 import { CenterRepository } from '../repositories/center.repository.js';
 import { InventoryRepository } from '../repositories/inventory.repository.js';
 import { OperationRepository } from '../repositories/operation.repository.js';
@@ -17,6 +15,7 @@ import {
   buildIdempotencyTransactItem,
   checkIdempotency,
   computeRequestHash,
+  executeIdempotentTransaction,
 } from './idempotency.service.js';
 
 /**
@@ -83,10 +82,17 @@ export class InventoryService {
     return center;
   }
 
-  async listCenterInventory(centerId: string): Promise<InventoryRecord[]> {
-    const center = await this.centerRepo.getById(centerId);
-    if (!center) {
-      throw new AppError(`Center ${centerId} not found`, 404, 'CENTER_NOT_FOUND');
+  async listCenterInventory(
+    centerId: string,
+    actor?: AuthenticatedUser,
+  ): Promise<InventoryRecord[]> {
+    if (actor) {
+      await this.verifyCenterAuthorization(centerId, actor);
+    } else {
+      const center = await this.centerRepo.getById(centerId);
+      if (!center) {
+        throw new AppError(`Center ${centerId} not found`, 404, 'CENTER_NOT_FOUND');
+      }
     }
     return this.inventoryRepo.listByCenter(centerId);
   }
@@ -193,13 +199,17 @@ export class InventoryService {
       );
     }
 
-    try {
-      await this.client.send(new TransactWriteCommand({ TransactItems: transactItems }));
-    } catch (error) {
-      mapDynamoError(error, 'Concurrent inventory modification detected; please retry');
-    }
-
-    return { statusCode: 200, body: responseBody };
+    return executeIdempotentTransaction<{ inventory: InventoryRecord }>({
+      client: this.client,
+      operationRepo: this.operationRepo,
+      transactItems,
+      actorId: actor.userId,
+      idempotencyKey,
+      requestHash,
+      responseStatus: 200,
+      responseBody,
+      conflictMessage: 'Concurrent inventory modification detected; please retry',
+    });
   }
 
   async writeOffInventory(
@@ -298,12 +308,16 @@ export class InventoryService {
       );
     }
 
-    try {
-      await this.client.send(new TransactWriteCommand({ TransactItems: transactItems }));
-    } catch (error) {
-      mapDynamoError(error, 'Insufficient available inventory or concurrent update');
-    }
-
-    return { statusCode: 200, body: responseBody };
+    return executeIdempotentTransaction<{ inventory: InventoryRecord }>({
+      client: this.client,
+      operationRepo: this.operationRepo,
+      transactItems,
+      actorId: actor.userId,
+      idempotencyKey,
+      requestHash,
+      responseStatus: 200,
+      responseBody,
+      conflictMessage: 'Insufficient available inventory or concurrent update',
+    });
   }
 }

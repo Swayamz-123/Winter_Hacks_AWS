@@ -1,35 +1,22 @@
 import { randomUUID } from 'node:crypto';
-import { DescribeTableCommand } from '@aws-sdk/client-dynamodb';
 import request from 'supertest';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app.js';
-import { dynamoDbClient, TABLE_NAMES } from '../src/config/dynamodb.js';
 import { env } from '../src/config/env.js';
-import { ensureLocalTables } from '../src/db/tables.js';
 import { issueDevToken } from '../src/services/auth.service.js';
+import {
+  cleanupTestData,
+  createCleanupTracker,
+  ensureTestDynamoReady,
+} from './helpers/dynamoCleanup.js';
 
-async function checkDynamoAvailable(): Promise<boolean> {
-  try {
-    if (env.DYNAMODB_ENDPOINT) {
-      await ensureLocalTables(dynamoDbClient, TABLE_NAMES);
-      return true;
-    }
-    await dynamoDbClient.send(
-      new DescribeTableCommand({ TableName: TABLE_NAMES.centers }),
-    );
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-const dynamoAvailable = await checkDynamoAvailable();
+const dynamoAvailable = await ensureTestDynamoReady(env.DYNAMODB_ENDPOINT);
 
 describe.skipIf(!dynamoAvailable)(
   'Phase 2 End-to-End & 50-Claim Concurrency Suite (DynamoDB Local)',
   () => {
     const app = createApp();
-    const region = `test-region-${randomUUID().slice(0, 8)}`;
+    const tracker = createCleanupTracker();
 
     const adminToken = issueDevToken({ userId: 'admin-e2e', role: 'ADMIN' });
     const managerToken = issueDevToken({ userId: 'mgr-e2e', role: 'CENTER_MANAGER' });
@@ -39,11 +26,9 @@ describe.skipIf(!dynamoAvailable)(
       role: 'SHELTER_COORDINATOR',
     });
 
-    let centerId = '';
-    let shelterAId = '';
-    let shelterBId = '';
+    async function createIsolatedFixture() {
+      const region = `test-region-${randomUUID().slice(0, 8)}`;
 
-    beforeAll(async () => {
       const centerRes = await request(app)
         .post('/api/v1/centers')
         .set('Authorization', `Bearer ${adminToken}`)
@@ -56,7 +41,8 @@ describe.skipIf(!dynamoAvailable)(
           managerIds: ['mgr-e2e'],
         });
       expect(centerRes.status).toBe(201);
-      centerId = centerRes.body.center.centerId;
+      const centerId = centerRes.body.center.centerId as string;
+      tracker.centerIds.push(centerId);
 
       const shelterARes = await request(app)
         .post('/api/v1/shelters')
@@ -71,7 +57,8 @@ describe.skipIf(!dynamoAvailable)(
           coordinatorIds: ['coord-e2e'],
         });
       expect(shelterARes.status).toBe(201);
-      shelterAId = shelterARes.body.shelter.shelterId;
+      const shelterAId = shelterARes.body.shelter.shelterId as string;
+      tracker.shelterIds.push(shelterAId);
 
       const shelterBRes = await request(app)
         .post('/api/v1/shelters')
@@ -86,10 +73,19 @@ describe.skipIf(!dynamoAvailable)(
           coordinatorIds: ['coord-e2e'],
         });
       expect(shelterBRes.status).toBe(201);
-      shelterBId = shelterBRes.body.shelter.shelterId;
+      const shelterBId = shelterBRes.body.shelter.shelterId as string;
+      tracker.shelterIds.push(shelterBId);
+
+      return { region, centerId, shelterAId, shelterBId };
+    }
+
+    afterAll(async () => {
+      await cleanupTestData(tracker);
     }, 30_000);
 
     it('enforces center manager ownership, inventory invariants, and idempotency', async () => {
+      const { centerId } = await createIsolatedFixture();
+
       const forbiddenRes = await request(app)
         .post(`/api/v1/centers/${centerId}/inventory/receive`)
         .set('Authorization', `Bearer ${otherManagerToken}`)
@@ -97,6 +93,8 @@ describe.skipIf(!dynamoAvailable)(
       expect(forbiddenRes.status).toBe(403);
 
       const idemKey = `recv-${randomUUID()}`;
+      tracker.operationKeys.push({ pk: `IDEM#mgr-e2e#${idemKey}`, sk: 'META' });
+
       const recv1 = await request(app)
         .post(`/api/v1/centers/${centerId}/inventory/receive`)
         .set('Authorization', `Bearer ${managerToken}`)
@@ -141,6 +139,18 @@ describe.skipIf(!dynamoAvailable)(
     }, 30_000);
 
     it('handles suggestions, allocation confirmation, 50 simultaneous volunteer claims, and lifecycle', async () => {
+      const { region, centerId, shelterAId, shelterBId } = await createIsolatedFixture();
+
+      // Seed 100 received, 10 written off -> 90 available
+      await request(app)
+        .post(`/api/v1/centers/${centerId}/inventory/receive`)
+        .set('Authorization', `Bearer ${managerToken}`)
+        .send({ itemType: 'BLANKETS', quantity: 100 });
+      await request(app)
+        .post(`/api/v1/centers/${centerId}/inventory/write-off`)
+        .set('Authorization', `Bearer ${managerToken}`)
+        .send({ itemType: 'BLANKETS', quantity: 10 });
+
       // Register demand at Shelter A (60) and Shelter B (50)
       const dA = await request(app)
         .put(`/api/v1/shelters/${shelterAId}/demands/BLANKETS`)
@@ -179,6 +189,7 @@ describe.skipIf(!dynamoAvailable)(
         });
       expect(confirmRes.status).toBe(201);
       const pickupId = confirmRes.body.pickup.pickupId as string;
+      tracker.pickupIds.push(pickupId);
       expect(confirmRes.body.pickup.status).toBe('OPEN');
 
       // CRITICAL CONCURRENCY TEST: 50 simultaneous volunteer claims on the same OPEN pickup
@@ -246,6 +257,46 @@ describe.skipIf(!dynamoAvailable)(
     }, 120_000);
 
     it('detects over-allocation on demand reduction and supports cancellation + reassignment', async () => {
+      const { centerId, shelterAId, shelterBId } = await createIsolatedFixture();
+
+      // Receive 100 blankets, write off 10 -> 90 available
+      await request(app)
+        .post(`/api/v1/centers/${centerId}/inventory/receive`)
+        .set('Authorization', `Bearer ${managerToken}`)
+        .send({ itemType: 'BLANKETS', quantity: 100 });
+      await request(app)
+        .post(`/api/v1/centers/${centerId}/inventory/write-off`)
+        .set('Authorization', `Bearer ${managerToken}`)
+        .send({ itemType: 'BLANKETS', quantity: 10 });
+
+      // Shelter A requests 60, Shelter B requests 50
+      await request(app)
+        .put(`/api/v1/shelters/${shelterAId}/demands/BLANKETS`)
+        .set('Authorization', `Bearer ${coordinatorToken}`)
+        .send({ requestedQty: 60 });
+      await request(app)
+        .put(`/api/v1/shelters/${shelterBId}/demands/BLANKETS`)
+        .set('Authorization', `Bearer ${coordinatorToken}`)
+        .send({ requestedQty: 50 });
+
+      // Deliver 25 blankets to Shelter A first
+      const volToken = issueDevToken({ userId: 'vol-e2e-setup', role: 'VOLUNTEER' });
+      const deliveredAlloc = await request(app)
+        .post('/api/v1/allocations/confirm')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ centerId, shelterId: shelterAId, itemType: 'BLANKETS', quantity: 25 });
+      const deliveredPickupId = deliveredAlloc.body.pickup.pickupId as string;
+      tracker.pickupIds.push(deliveredPickupId);
+      await request(app)
+        .post(`/api/v1/pickups/${deliveredPickupId}/claim`)
+        .set('Authorization', `Bearer ${volToken}`);
+      await request(app)
+        .post(`/api/v1/pickups/${deliveredPickupId}/collect`)
+        .set('Authorization', `Bearer ${volToken}`);
+      await request(app)
+        .post(`/api/v1/pickups/${deliveredPickupId}/deliver`)
+        .set('Authorization', `Bearer ${volToken}`);
+
       // Confirm two more OPEN pickups of 15 and 10 blankets for Shelter A (total fulfilled 25 + allocated 25 = 50)
       const p1 = await request(app)
         .post('/api/v1/allocations/confirm')
@@ -253,6 +304,7 @@ describe.skipIf(!dynamoAvailable)(
         .send({ centerId, shelterId: shelterAId, itemType: 'BLANKETS', quantity: 15 });
       expect(p1.status).toBe(201);
       const pickup1Id = p1.body.pickup.pickupId as string;
+      tracker.pickupIds.push(pickup1Id);
 
       const p2 = await request(app)
         .post('/api/v1/allocations/confirm')
@@ -260,6 +312,7 @@ describe.skipIf(!dynamoAvailable)(
         .send({ centerId, shelterId: shelterAId, itemType: 'BLANKETS', quantity: 10 });
       expect(p2.status).toBe(201);
       const pickup2Id = p2.body.pickup.pickupId as string;
+      tracker.pickupIds.push(pickup2Id);
 
       // Shelter A lowers requestedQty from 60 down to 25 -> 25 fulfilled + 25 allocated = 50 > 25 => OVER_ALLOCATED
       const lowerRes = await request(app)

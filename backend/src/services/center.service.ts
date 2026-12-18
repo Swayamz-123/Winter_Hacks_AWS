@@ -52,10 +52,23 @@ export class CenterService {
 
   async getCenterDetails(
     centerId: string,
+    actor?: AuthenticatedUser,
   ): Promise<{ center: Center; inventory: InventoryRecord[] }> {
     const center = await this.centerRepo.getById(centerId);
     if (!center) {
       throw new AppError(`Center ${centerId} not found`, 404, 'CENTER_NOT_FOUND');
+    }
+
+    if (
+      actor &&
+      actor.role !== 'ADMIN' &&
+      !(actor.role === 'CENTER_MANAGER' && center.managerIds.includes(actor.userId))
+    ) {
+      throw new AppError(
+        `User ${actor.userId} is not authorized to inspect center ${centerId}`,
+        403,
+        'FORBIDDEN',
+      );
     }
 
     const inventory = await this.inventoryRepo.listByCenter(centerId);

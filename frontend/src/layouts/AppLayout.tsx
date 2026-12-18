@@ -2,6 +2,7 @@ import { Activity, Boxes, LogOut, ShieldCheck } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../features/auth/AuthContext';
+import { NotificationBell } from '../features/notifications/NotificationBell';
 
 export function AppLayout({ children }: { children: ReactNode }) {
   const { user, logout } = useAuth();
@@ -46,6 +47,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
           <div className="header-right">
             {user ? (
               <>
+                <NotificationBell />
                 <span className="role-pill">
                   <ShieldCheck size={14} aria-hidden="true" />
                   <span>

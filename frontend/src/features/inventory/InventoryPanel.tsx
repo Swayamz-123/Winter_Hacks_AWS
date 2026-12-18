@@ -80,7 +80,13 @@ export function InventoryPanel({
     if (actionMode === 'receive') {
       receiveMutation.mutate();
     } else {
-      writeOffMutation.mutate();
+      if (
+        window.confirm(
+          `Write off ${quantity} ${itemType} at ${centerName}? This permanently reduces available stock.`,
+        )
+      ) {
+        writeOffMutation.mutate();
+      }
     }
   }
 

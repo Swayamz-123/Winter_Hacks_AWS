@@ -7,7 +7,7 @@ const inventoryService = new InventoryService();
 
 export async function listCenterInventory(req: Request, res: Response): Promise<void> {
   const centerId = req.params.centerId as string;
-  const inventory = await inventoryService.listCenterInventory(centerId);
+  const inventory = await inventoryService.listCenterInventory(centerId, req.user!);
   res.status(200).json({ inventory });
 }
 

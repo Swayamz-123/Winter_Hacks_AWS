@@ -1,11 +1,9 @@
 import {
   type DynamoDBDocumentClient,
-  TransactWriteCommand,
   type TransactWriteCommandInput,
 } from '@aws-sdk/lib-dynamodb';
 import { docClient, TABLE_NAMES, type TableNames } from '../config/dynamodb.js';
 import { AppError } from '../middleware/notFound.middleware.js';
-import { mapDynamoError } from '../repositories/base.repository.js';
 import { CenterRepository } from '../repositories/center.repository.js';
 import { InventoryRepository } from '../repositories/inventory.repository.js';
 import { OperationRepository } from '../repositories/operation.repository.js';
@@ -22,12 +20,14 @@ import {
   buildIdempotencyTransactItem,
   checkIdempotency,
   computeRequestHash,
+  executeIdempotentTransaction,
 } from './idempotency.service.js';
 
 export interface EnrichedPickupTask extends PickupTask {
   center?: Pick<Center, 'centerId' | 'name' | 'address' | 'latitude' | 'longitude'>;
   shelter?: Pick<Shelter, 'shelterId' | 'name' | 'address' | 'latitude' | 'longitude' | 'priority'>;
   volunteerDistanceKm?: number;
+  centerAvailableQty?: number;
 }
 
 export interface PickupMutationBody {
@@ -46,35 +46,43 @@ export class PickupService {
     private readonly operationRepo = new OperationRepository(client, tables.operations),
   ) {}
 
-  async listOpenPickups(query: OpenPickupsQuery): Promise<EnrichedPickupTask[]> {
-    const region = query.region ?? 'default';
-    const openPickups = await this.pickupRepo.listOpenByRegion(region);
+  private async enrichPickups(
+    pickups: PickupTask[],
+    volunteerCoords?: { lat: number; lng: number },
+    includeInventory = false,
+  ): Promise<EnrichedPickupTask[]> {
+    const uniqueCenterIds = [...new Set(pickups.map((p) => p.centerId))];
+    const uniqueShelterIds = [...new Set(pickups.map((p) => p.shelterId))];
 
-    const filteredByType = query.itemType
-      ? openPickups.filter((p) => p.itemType === query.itemType)
-      : openPickups;
-
-    const uniqueCenterIds = [...new Set(filteredByType.map((p) => p.centerId))];
-    const uniqueShelterIds = [...new Set(filteredByType.map((p) => p.shelterId))];
-
-    const [centers, shelters] = await Promise.all([
+    const [centers, shelters, inventories] = await Promise.all([
       Promise.all(uniqueCenterIds.map((id) => this.centerRepo.getById(id))),
       Promise.all(uniqueShelterIds.map((id) => this.shelterRepo.getById(id))),
+      includeInventory
+        ? Promise.all(uniqueCenterIds.map((id) => this.inventoryRepo.listByCenter(id)))
+        : Promise.resolve([]),
     ]);
 
     const centerMap = new Map(centers.filter(Boolean).map((c) => [c!.centerId, c!]));
     const shelterMap = new Map(shelters.filter(Boolean).map((s) => [s!.shelterId, s!]));
+    const invMap = new Map(
+      inventories.flat().map((inv) => [`${inv.centerId}#${inv.itemType}`, inv.availableQty]),
+    );
 
-    const hasVolunteerCoords =
-      typeof query.lat === 'number' && typeof query.lng === 'number';
-
-    const enriched: EnrichedPickupTask[] = filteredByType.map((pickup) => {
+    return pickups.map((pickup) => {
       const center = centerMap.get(pickup.centerId);
       const shelter = shelterMap.get(pickup.shelterId);
       const volunteerDistanceKm =
-        hasVolunteerCoords && center
-          ? calculateHaversineKm(query.lat!, query.lng!, center.latitude, center.longitude)
+        volunteerCoords && center
+          ? calculateHaversineKm(
+              volunteerCoords.lat,
+              volunteerCoords.lng,
+              center.latitude,
+              center.longitude,
+            )
           : undefined;
+      const centerAvailableQty = includeInventory
+        ? invMap.get(`${pickup.centerId}#${pickup.itemType}`)
+        : undefined;
 
       return {
         ...pickup,
@@ -102,8 +110,27 @@ export class PickupService {
             }
           : {}),
         ...(volunteerDistanceKm !== undefined ? { volunteerDistanceKm } : {}),
+        ...(centerAvailableQty !== undefined ? { centerAvailableQty } : {}),
       };
     });
+  }
+
+  async listOpenPickups(query: OpenPickupsQuery): Promise<EnrichedPickupTask[]> {
+    const region = query.region ?? 'default';
+    const openPickups = await this.pickupRepo.listOpenByRegion(region);
+
+    const filteredByType = query.itemType
+      ? openPickups.filter((p) => p.itemType === query.itemType)
+      : openPickups;
+
+    const hasVolunteerCoords =
+      typeof query.lat === 'number' && typeof query.lng === 'number';
+
+    const enriched = await this.enrichPickups(
+      filteredByType,
+      hasVolunteerCoords ? { lat: query.lat!, lng: query.lng! } : undefined,
+      true,
+    );
 
     const filteredByDistance =
       typeof query.maxDistanceKm === 'number' && hasVolunteerCoords
@@ -114,17 +141,28 @@ export class PickupService {
           )
         : enriched;
 
-    if (hasVolunteerCoords) {
-      filteredByDistance.sort(
-        (a, b) => (a.volunteerDistanceKm ?? Infinity) - (b.volunteerDistanceKm ?? Infinity),
-      );
-    }
+    const sortBy = query.sortBy ?? (hasVolunteerCoords ? 'distance' : 'urgency');
+    filteredByDistance.sort((a, b) => {
+      if (sortBy === 'urgency') {
+        const pDiff = (a.shelter?.priority ?? 5) - (b.shelter?.priority ?? 5);
+        if (pDiff !== 0) return pDiff;
+      } else if (sortBy === 'availability') {
+        const qDiff = b.quantity - a.quantity;
+        if (qDiff !== 0) return qDiff;
+      }
+
+      const distA = a.volunteerDistanceKm ?? a.distanceKm;
+      const distB = b.volunteerDistanceKm ?? b.distanceKm;
+      if (distA !== distB) return distA - distB;
+      return (a.shelter?.priority ?? 5) - (b.shelter?.priority ?? 5);
+    });
 
     return filteredByDistance;
   }
 
-  async listVolunteerAssignments(volunteerId: string): Promise<PickupTask[]> {
-    return this.pickupRepo.listByVolunteer(volunteerId);
+  async listVolunteerAssignments(volunteerId: string): Promise<EnrichedPickupTask[]> {
+    const assignments = await this.pickupRepo.listByVolunteer(volunteerId);
+    return this.enrichPickups(assignments);
   }
 
   async listCenterPickups(centerId: string, actor: AuthenticatedUser): Promise<PickupTask[]> {
@@ -142,11 +180,42 @@ export class PickupService {
     return this.pickupRepo.listByCenter(centerId);
   }
 
-  async getPickup(pickupId: string): Promise<PickupTask> {
+  async getPickup(pickupId: string, actor?: AuthenticatedUser): Promise<PickupTask> {
     const pickup = await this.pickupRepo.getById(pickupId);
     if (!pickup) {
       throw new AppError(`Pickup ${pickupId} not found`, 404, 'PICKUP_NOT_FOUND');
     }
+
+    if (actor && actor.role !== 'ADMIN') {
+      if (actor.role === 'VOLUNTEER') {
+        if (pickup.status !== 'OPEN' && pickup.volunteerId !== actor.userId) {
+          throw new AppError(
+            `Pickup ${pickupId} is not accessible to volunteer ${actor.userId}`,
+            403,
+            'FORBIDDEN',
+          );
+        }
+      } else if (actor.role === 'CENTER_MANAGER') {
+        const center = await this.centerRepo.getById(pickup.centerId);
+        if (!center || !center.managerIds.includes(actor.userId)) {
+          throw new AppError(
+            `User ${actor.userId} is not assigned to center ${pickup.centerId}`,
+            403,
+            'FORBIDDEN',
+          );
+        }
+      } else if (actor.role === 'SHELTER_COORDINATOR') {
+        const shelter = await this.shelterRepo.getById(pickup.shelterId);
+        if (!shelter || !shelter.coordinatorIds.includes(actor.userId)) {
+          throw new AppError(
+            `User ${actor.userId} is not assigned to shelter ${pickup.shelterId}`,
+            403,
+            'FORBIDDEN',
+          );
+        }
+      }
+    }
+
     return pickup;
   }
 
@@ -238,13 +307,17 @@ export class PickupService {
       );
     }
 
-    try {
-      await this.client.send(new TransactWriteCommand({ TransactItems: transactItems }));
-    } catch (error) {
-      mapDynamoError(error, `Pickup ${pickupId} was already claimed by another volunteer`);
-    }
-
-    return { statusCode: 200, body };
+    return executeIdempotentTransaction<PickupMutationBody>({
+      client: this.client,
+      operationRepo: this.operationRepo,
+      transactItems,
+      actorId: actor.userId,
+      idempotencyKey,
+      requestHash,
+      responseStatus: 200,
+      responseBody: body,
+      conflictMessage: `Pickup ${pickupId} was already claimed by another volunteer`,
+    });
   }
 
   async collectPickup(
@@ -370,13 +443,17 @@ export class PickupService {
       );
     }
 
-    try {
-      await this.client.send(new TransactWriteCommand({ TransactItems: transactItems }));
-    } catch (error) {
-      mapDynamoError(error, `Collection failed due to concurrent state change on ${pickupId}`);
-    }
-
-    return { statusCode: 200, body };
+    return executeIdempotentTransaction<PickupMutationBody>({
+      client: this.client,
+      operationRepo: this.operationRepo,
+      transactItems,
+      actorId: actor.userId,
+      idempotencyKey,
+      requestHash,
+      responseStatus: 200,
+      responseBody: body,
+      conflictMessage: `Collection failed due to concurrent state change on ${pickupId}`,
+    });
   }
 
   async deliverPickup(
@@ -537,13 +614,17 @@ export class PickupService {
       );
     }
 
-    try {
-      await this.client.send(new TransactWriteCommand({ TransactItems: transactItems }));
-    } catch (error) {
-      mapDynamoError(error, `Delivery failed due to concurrent state change on ${pickupId}`);
-    }
-
-    return { statusCode: 200, body };
+    return executeIdempotentTransaction<PickupMutationBody>({
+      client: this.client,
+      operationRepo: this.operationRepo,
+      transactItems,
+      actorId: actor.userId,
+      idempotencyKey,
+      requestHash,
+      responseStatus: 200,
+      responseBody: body,
+      conflictMessage: `Delivery failed due to concurrent state change on ${pickupId}`,
+    });
   }
 
   async cancelPickup(
@@ -698,13 +779,17 @@ export class PickupService {
       );
     }
 
-    try {
-      await this.client.send(new TransactWriteCommand({ TransactItems: transactItems }));
-    } catch (error) {
-      mapDynamoError(error, `Cancellation failed due to concurrent state change on ${pickupId}`);
-    }
-
-    return { statusCode: 200, body };
+    return executeIdempotentTransaction<PickupMutationBody>({
+      client: this.client,
+      operationRepo: this.operationRepo,
+      transactItems,
+      actorId: actor.userId,
+      idempotencyKey,
+      requestHash,
+      responseStatus: 200,
+      responseBody: body,
+      conflictMessage: `Cancellation failed due to concurrent state change on ${pickupId}`,
+    });
   }
 
   async reassignPickup(
@@ -903,12 +988,275 @@ export class PickupService {
       );
     }
 
-    try {
-      await this.client.send(new TransactWriteCommand({ TransactItems: transactItems }));
-    } catch (error) {
-      mapDynamoError(error, `Reassignment failed due to concurrent state change on ${pickupId}`);
+    return executeIdempotentTransaction<PickupMutationBody>({
+      client: this.client,
+      operationRepo: this.operationRepo,
+      transactItems,
+      actorId: actor.userId,
+      idempotencyKey,
+      requestHash,
+      responseStatus: 200,
+      responseBody: body,
+      conflictMessage: `Reassignment failed due to concurrent state change on ${pickupId}`,
+    });
+  }
+
+  /**
+   * Allows an assigned Shelter Coordinator (or Admin) to confirm receipt of a COLLECTED or DELIVERED pickup.
+   * If still COLLECTED, atomically transitions to DELIVERED and updates inventory + shelter demand.
+   */
+  async confirmDeliveryReceipt(
+    pickupId: string,
+    note: string | undefined,
+    actor: AuthenticatedUser,
+    idempotencyKey?: string,
+  ): Promise<{ statusCode: number; body: PickupMutationBody }> {
+    const requestHash = computeRequestHash('PICKUP_CONFIRM_RECEIPT', { pickupId, note });
+    const replay = await checkIdempotency<PickupMutationBody>(
+      this.operationRepo,
+      actor.userId,
+      idempotencyKey,
+      requestHash,
+    );
+    if (replay) {
+      return replay;
     }
 
-    return { statusCode: 200, body };
+    const pickup = await this.getPickup(pickupId);
+    const shelter = await this.shelterRepo.getById(pickup.shelterId);
+    if (!shelter) {
+      throw new AppError(`Shelter ${pickup.shelterId} not found`, 404, 'SHELTER_NOT_FOUND');
+    }
+
+    if (actor.role !== 'ADMIN' && !shelter.coordinatorIds.includes(actor.userId)) {
+      throw new AppError(
+        `User ${actor.userId} is not assigned to coordinate shelter ${pickup.shelterId}`,
+        403,
+        'FORBIDDEN',
+      );
+    }
+
+    if (pickup.status !== 'COLLECTED' && pickup.status !== 'DELIVERED') {
+      throw new AppError(
+        `Receipt can only be confirmed for COLLECTED or DELIVERED pickups (current status: ${pickup.status})`,
+        409,
+        'INVALID_PICKUP_STATE',
+      );
+    }
+
+    const now = new Date().toISOString();
+
+    if (pickup.status === 'DELIVERED') {
+      const nextPickup: PickupTask = {
+        ...pickup,
+        deliveryConfirmedBy: actor.userId,
+        deliveryConfirmedAt: now,
+        updatedAt: now,
+        version: pickup.version + 1,
+      };
+      const body: PickupMutationBody = { pickup: nextPickup };
+      const transactItems: NonNullable<TransactWriteCommandInput['TransactItems']> = [
+        {
+          Update: {
+            TableName: this.tables.pickupTasks,
+            Key: { pickupId },
+            UpdateExpression:
+              'SET deliveryConfirmedBy = :by, deliveryConfirmedAt = :now, updatedAt = :now, version = version + :one',
+            ConditionExpression: '#status = :delivered AND version = :expectedVersion',
+            ExpressionAttributeNames: { '#status': 'status' },
+            ExpressionAttributeValues: {
+              ':by': actor.userId,
+              ':now': now,
+              ':one': 1,
+              ':delivered': 'DELIVERED',
+              ':expectedVersion': pickup.version,
+            },
+          },
+        },
+        buildAuditTransactItem(
+          {
+            entityType: 'PICKUP',
+            entityId: pickupId,
+            action: 'DELIVERY_RECEIPT_CONFIRMED',
+            actorId: actor.userId,
+            actorRole: actor.role,
+            afterState: { deliveryConfirmedBy: actor.userId, ...(note ? { note } : {}) },
+            createdAt: now,
+          },
+          this.tables.operations,
+        ),
+      ];
+
+      if (idempotencyKey) {
+        transactItems.push(
+          buildIdempotencyTransactItem(
+            {
+              actorId: actor.userId,
+              idempotencyKey,
+              requestHash,
+              responseStatus: 200,
+              responseBody: body,
+              createdAt: now,
+            },
+            this.tables.operations,
+          ),
+        );
+      }
+
+      return executeIdempotentTransaction<PickupMutationBody>({
+        client: this.client,
+        operationRepo: this.operationRepo,
+        transactItems,
+        actorId: actor.userId,
+        idempotencyKey,
+        requestHash,
+        responseStatus: 200,
+        responseBody: body,
+        conflictMessage: `Receipt confirmation conflicted with concurrent update on ${pickupId}`,
+      });
+    }
+
+    // COLLECTED -> DELIVERED + confirmed by coordinator
+    const [inventory, demand] = await Promise.all([
+      this.inventoryRepo.getByCenterAndItem(pickup.centerId, pickup.itemType),
+      this.demandRepo.getByShelterAndItem(pickup.shelterId, pickup.itemType),
+    ]);
+    if (!inventory || inventory.inTransitQty < pickup.quantity) {
+      throw new AppError(
+        `Insufficient in-transit inventory for pickup ${pickupId}`,
+        409,
+        'INSUFFICIENT_IN_TRANSIT_INVENTORY',
+      );
+    }
+    if (!demand || demand.allocatedQty < pickup.quantity) {
+      throw new AppError(
+        `Invalid allocated demand state for shelter ${pickup.shelterId}`,
+        409,
+        'INVALID_DEMAND_STATE',
+      );
+    }
+
+    const newStatusCreatedAt = `DELIVERED#${pickup.createdAt}#${pickup.pickupId}`;
+    const nextPickup: PickupTask = {
+      ...pickup,
+      status: 'DELIVERED',
+      statusCreatedAt: newStatusCreatedAt,
+      deliveredAt: now,
+      deliveryConfirmedBy: actor.userId,
+      deliveryConfirmedAt: now,
+      updatedAt: now,
+      version: pickup.version + 1,
+    };
+
+    const nextAllocated = demand.allocatedQty - pickup.quantity;
+    const nextFulfilled = demand.fulfilledQty + pickup.quantity;
+    const nextDemandStatus = computeDemandStatus(
+      demand.requestedQty,
+      nextAllocated,
+      nextFulfilled,
+    );
+
+    const body: PickupMutationBody = { pickup: nextPickup };
+    const transactItems: NonNullable<TransactWriteCommandInput['TransactItems']> = [
+      {
+        Update: {
+          TableName: this.tables.pickupTasks,
+          Key: { pickupId },
+          UpdateExpression:
+            'SET #status = :delivered, statusCreatedAt = :newSk, deliveredAt = :now, deliveryConfirmedBy = :by, deliveryConfirmedAt = :now, updatedAt = :now, version = version + :one',
+          ConditionExpression: '#status = :collected AND version = :expectedVersion',
+          ExpressionAttributeNames: { '#status': 'status' },
+          ExpressionAttributeValues: {
+            ':delivered': 'DELIVERED',
+            ':collected': 'COLLECTED',
+            ':newSk': newStatusCreatedAt,
+            ':by': actor.userId,
+            ':now': now,
+            ':one': 1,
+            ':expectedVersion': pickup.version,
+          },
+        },
+      },
+      {
+        Update: {
+          TableName: this.tables.inventory,
+          Key: { centerId: pickup.centerId, itemType: pickup.itemType },
+          UpdateExpression:
+            'SET inTransitQty = inTransitQty - :qty, distributedQty = distributedQty + :qty, version = version + :one, updatedAt = :now',
+          ConditionExpression: 'inTransitQty >= :qty AND version = :expectedInvVersion',
+          ExpressionAttributeValues: {
+            ':qty': pickup.quantity,
+            ':one': 1,
+            ':now': now,
+            ':expectedInvVersion': inventory.version,
+          },
+        },
+      },
+      {
+        Update: {
+          TableName: this.tables.shelterDemand,
+          Key: { shelterId: pickup.shelterId, itemType: pickup.itemType },
+          UpdateExpression:
+            'SET allocatedQty = allocatedQty - :qty, fulfilledQty = fulfilledQty + :qty, #status = :newDemandStatus, updatedAt = :now',
+          ConditionExpression:
+            'allocatedQty >= :qty AND allocatedQty = :expAlloc AND fulfilledQty = :expFulfilled AND requestedQty = :expReq',
+          ExpressionAttributeNames: { '#status': 'status' },
+          ExpressionAttributeValues: {
+            ':qty': pickup.quantity,
+            ':newDemandStatus': nextDemandStatus,
+            ':now': now,
+            ':expAlloc': demand.allocatedQty,
+            ':expFulfilled': demand.fulfilledQty,
+            ':expReq': demand.requestedQty,
+          },
+        },
+      },
+      buildAuditTransactItem(
+        {
+          entityType: 'PICKUP',
+          entityId: pickupId,
+          action: 'PICKUP_DELIVERED',
+          actorId: actor.userId,
+          actorRole: actor.role,
+          beforeState: { status: pickup.status },
+          afterState: {
+            status: 'DELIVERED',
+            quantity: pickup.quantity,
+            deliveryConfirmedBy: actor.userId,
+            ...(note ? { note } : {}),
+          },
+          createdAt: now,
+        },
+        this.tables.operations,
+      ),
+    ];
+
+    if (idempotencyKey) {
+      transactItems.push(
+        buildIdempotencyTransactItem(
+          {
+            actorId: actor.userId,
+            idempotencyKey,
+            requestHash,
+            responseStatus: 200,
+            responseBody: body,
+            createdAt: now,
+          },
+          this.tables.operations,
+        ),
+      );
+    }
+
+    return executeIdempotentTransaction<PickupMutationBody>({
+      client: this.client,
+      operationRepo: this.operationRepo,
+      transactItems,
+      actorId: actor.userId,
+      idempotencyKey,
+      requestHash,
+      responseStatus: 200,
+      responseBody: body,
+      conflictMessage: `Receipt confirmation conflicted with concurrent state change on ${pickupId}`,
+    });
   }
 }

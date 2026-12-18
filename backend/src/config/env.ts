@@ -31,6 +31,8 @@ const envSchema = z
     TABLE_SHELTER_DEMAND: z.string().min(1).default('BlanketRun-ShelterDemand'),
     TABLE_PICKUP_TASKS: z.string().min(1).default('BlanketRun-PickupTasks'),
     TABLE_OPERATIONS: z.string().min(1).default('BlanketRun-Operations'),
+    SNS_TOPIC_ARN: optionalNonEmptyString,
+    EVIDENCE_BUCKET_NAME: optionalNonEmptyString,
   })
   .superRefine((data, ctx) => {
     if (data.NODE_ENV === 'production' && data.AUTH_MODE === 'dev') {
