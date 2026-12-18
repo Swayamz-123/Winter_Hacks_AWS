@@ -71,9 +71,8 @@ export function CenterManagerDashboard() {
       {!activeCenter ? (
         <section className="card">
           <p className="muted-text">
-            No collection centers are assigned to <strong>{user?.userId}</strong> in region{' '}
-            <code>{region}</code>. Ask an Admin to register a center and add your user ID to{' '}
-            <code>managerIds</code>.
+            No collection centers are currently assigned to your account in region{' '}
+            <strong>{region}</strong>. Ask an administrator to assign you to a center.
           </p>
         </section>
       ) : (

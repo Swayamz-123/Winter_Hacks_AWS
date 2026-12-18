@@ -59,9 +59,8 @@ export function ShelterCoordinatorDashboard() {
       {!activeShelter ? (
         <section className="card">
           <p className="muted-text">
-            No shelters are assigned to <strong>{user?.userId}</strong> in region{' '}
-            <code>{region}</code>. Ask an Admin to register a shelter and add your user ID to{' '}
-            <code>coordinatorIds</code>.
+            No shelters are currently assigned to your account in region{' '}
+            <strong>{region}</strong>. Ask an administrator to assign you to a shelter.
           </p>
         </section>
       ) : (

@@ -42,7 +42,7 @@ export function OpenPickupsPanel({ canClaim }: { canClaim: boolean }) {
     onSuccess: async (res) => {
       setFeedback({
         type: 'ok',
-        text: `Claimed pickup ${res.pickup.pickupId.slice(0, 8)} (${res.pickup.quantity} ${res.pickup.itemType}).`,
+        text: `Pickup claimed (${res.pickup.quantity} ${res.pickup.itemType}). Ready for collection.`,
       });
       await queryClient.invalidateQueries({ queryKey: ['pickups'] });
     },
@@ -61,27 +61,33 @@ export function OpenPickupsPanel({ canClaim }: { canClaim: boolean }) {
   function requestBrowserLocation() {
     if (!('geolocation' in navigator)) {
       setLocationNotice(
-        'Browser geolocation is unavailable. Showing all region pickups; you may enter approximate coordinates manually.',
+        'Browser location unavailable. Click or drag a pin on the map to measure distances.',
       );
       return;
     }
 
-    setLocationNotice('Requesting approximate location...');
+    setLocationNotice('Detecting approximate location...');
     navigator.geolocation.getCurrentPosition(
       (pos) => {
-        // Round to ~10m-100m precision to avoid storing/sending unnecessarily exact coordinates
         setLat(pos.coords.latitude.toFixed(4));
         setLng(pos.coords.longitude.toFixed(4));
         setSortBy('distance');
-        setLocationNotice('Using your approximate browser location to compute distances.');
+        setLocationNotice('Pin placed near your location. Drag it on the map anytime to adjust.');
       },
       () => {
         setLocationNotice(
-          'Location permission denied — showing all pickups in region. You can still sort by urgency or enter coordinates manually.',
+          'Location permission declined — click anywhere on the map to place your pin manually.',
         );
       },
       { enableHighAccuracy: false, timeout: 7000 },
     );
+  }
+
+  function handlePinLocationChange(nextLat: number, nextLng: number) {
+    setLat(String(nextLat));
+    setLng(String(nextLng));
+    setSortBy('distance');
+    setLocationNotice(`Showing distances from pin (${nextLat}, ${nextLng}).`);
   }
 
   const pickups = openQuery.data?.pickups ?? [];
@@ -95,12 +101,12 @@ export function OpenPickupsPanel({ canClaim }: { canClaim: boolean }) {
       <div className="card-header">
         <div className="card-title-row">
           <MapPin size={18} aria-hidden="true" />
-          <h2>Available OPEN Pickups</h2>
+          <h2>Available Pickups Map</h2>
         </div>
         <div className="inline-controls">
           <button
             type="button"
-            className="refresh-button"
+            className="secondary-button"
             onClick={requestBrowserLocation}
           >
             <LocateFixed size={14} aria-hidden="true" />
@@ -134,7 +140,7 @@ export function OpenPickupsPanel({ canClaim }: { canClaim: boolean }) {
           <input value={region} onChange={(e) => setRegion(e.target.value)} />
         </label>
         <label className="field">
-          <span>Item Type</span>
+          <span>Category</span>
           <select
             value={itemType}
             onChange={(e) => setItemType(e.target.value as ItemType | '')}
@@ -154,36 +160,36 @@ export function OpenPickupsPanel({ canClaim }: { canClaim: boolean }) {
             onChange={(e) => setSortBy(e.target.value as PickupSortBy)}
           >
             <option value="urgency">Shelter Urgency</option>
-            <option value="distance">Distance (Nearest)</option>
-            <option value="availability">Bundle Qty / Availability</option>
+            <option value="distance">Nearest to Pin</option>
+            <option value="availability">Bundle Size</option>
           </select>
         </label>
         <label className="field">
-          <span>Your Lat (optional)</span>
+          <span>Pin Latitude</span>
           <input
             type="number"
             step="any"
-            placeholder="28.6139"
+            placeholder="Click map or enter"
             value={lat}
             onChange={(e) => setLat(e.target.value)}
           />
         </label>
         <label className="field">
-          <span>Your Lng (optional)</span>
+          <span>Pin Longitude</span>
           <input
             type="number"
             step="any"
-            placeholder="77.2090"
+            placeholder="Click map or enter"
             value={lng}
             onChange={(e) => setLng(e.target.value)}
           />
         </label>
         <label className="field">
-          <span>Max Km</span>
+          <span>Max Distance (km)</span>
           <input
             type="number"
             min={1}
-            placeholder="25"
+            placeholder="Any"
             value={maxDistanceKm}
             onChange={(e) => setMaxDistanceKm(e.target.value)}
           />
@@ -199,87 +205,75 @@ export function OpenPickupsPanel({ canClaim }: { canClaim: boolean }) {
         </div>
       )}
 
-      {pickups.length > 0 && (
+      <div className="volunteer-map-layout">
         <PickupMap
           pickups={pickups}
           volunteerCoords={parsedVolunteerCoords}
           selectedPickupId={selectedPickupId}
           onSelectPickup={setSelectedPickupId}
+          onVolunteerLocationChange={handlePinLocationChange}
+          onClaimPickup={
+            canClaim
+              ? (pickupId) => {
+                  setFeedback(null);
+                  claimMutation.mutate(pickupId);
+                }
+              : undefined
+          }
+          isClaiming={claimMutation.isPending}
         />
-      )}
 
-      {openQuery.isLoading ? (
-        <p className="status-text">Loading OPEN pickups...</p>
-      ) : pickups.length === 0 ? (
-        <p className="muted-text">No OPEN pickups match the current filters.</p>
-      ) : (
-        <div className="table-wrap">
-          <table className="data-table">
-            <thead>
-              <tr>
-                <th>Pickup</th>
-                <th>From Center</th>
-                <th>To Shelter (Urgency)</th>
-                <th>Item &amp; Qty</th>
-                <th>Distance</th>
-                <th>Status</th>
-                {canClaim && <th>Action</th>}
-              </tr>
-            </thead>
-            <tbody>
+        <div className="stack-sm">
+          {openQuery.isLoading ? (
+            <p className="status-text">Finding available pickups...</p>
+          ) : pickups.length === 0 ? (
+            <div className="card">
+              <p className="muted-text">No open pickups match your current filters.</p>
+            </div>
+          ) : (
+            <div className="pickup-card-list" role="list" aria-label="Open pickup routes">
               {pickups.map((p) => {
-                const isSelected = p.pickupId === selectedPickupId;
+                const isSelected = p.pickupId === (selectedPickupId ?? pickups[0]?.pickupId);
                 return (
-                  <tr
+                  <div
                     key={p.pickupId}
-                    className={isSelected ? 'selected-row' : undefined}
+                    role="listitem"
+                    className={`pickup-route-card ${isSelected ? 'pickup-route-card-selected' : ''}`}
                     onClick={() => setSelectedPickupId(p.pickupId)}
                   >
-                    <td>
-                      <code>{p.pickupId.slice(0, 8)}</code>
-                    </td>
-                    <td>
-                      <strong>{p.center?.name ?? p.centerId.slice(0, 8)}</strong>
-                      {p.center?.address && (
-                        <div className="muted-text">{p.center.address}</div>
-                      )}
-                    </td>
-                    <td>
-                      <strong>{p.shelter?.name ?? p.shelterId.slice(0, 8)}</strong>{' '}
-                      {p.shelter && (
-                        <span
-                          className={`status-badge ${p.shelter.priority === 1 ? 'badge-red' : 'badge-amber'}`}
-                        >
-                          P{p.shelter.priority}
-                        </span>
-                      )}
-                      {p.shelter?.address && (
-                        <div className="muted-text">{p.shelter.address}</div>
-                      )}
-                    </td>
-                    <td>
-                      <strong>
-                        {p.quantity} {p.itemType}
-                      </strong>
-                      {p.centerAvailableQty !== undefined && (
+                    <div className="pickup-route-card-head">
+                      <div>
+                        <strong>
+                          {p.quantity} {p.itemType}
+                        </strong>
                         <div className="muted-text">
-                          Center stock avail: {p.centerAvailableQty}
+                          {p.center?.name ?? 'Hub'} → {p.shelter?.name ?? 'Shelter'}
                         </div>
-                      )}
-                    </td>
-                    <td>
-                      <div>Route: {p.distanceKm} km</div>
+                      </div>
+                      <div className="inline-controls">
+                        {p.shelter && (
+                          <span
+                            className={`status-badge ${p.shelter.priority === 1 ? 'badge-red' : 'badge-amber'}`}
+                          >
+                            P{p.shelter.priority}
+                          </span>
+                        )}
+                        <StatusBadge status={p.status} />
+                      </div>
+                    </div>
+
+                    <div className="muted-text">
+                      Route: {p.distanceKm} km
                       {p.volunteerDistanceKm !== undefined && (
-                        <div className="muted-text">
-                          <strong>{p.volunteerDistanceKm} km</strong> from you
-                        </div>
+                        <> · <strong>{p.volunteerDistanceKm} km from you</strong></>
                       )}
-                    </td>
-                    <td>
-                      <StatusBadge status={p.status} />
-                    </td>
+                      {p.centerAvailableQty !== undefined && (
+                        <> · Hub stock: {p.centerAvailableQty}</>
+                      )}
+                    </div>
+
                     {canClaim && (
-                      <td>
+                      <div className="inline-controls">
                         <button
                           type="button"
                           className="primary-button"
@@ -291,17 +285,17 @@ export function OpenPickupsPanel({ canClaim }: { canClaim: boolean }) {
                           }}
                         >
                           <Hand size={14} aria-hidden="true" />
-                          <span>Claim</span>
+                          <span>Claim Pickup</span>
                         </button>
-                      </td>
+                      </div>
                     )}
-                  </tr>
+                  </div>
                 );
               })}
-            </tbody>
-          </table>
+            </div>
+          )}
         </div>
-      )}
+      </div>
     </section>
   );
 }

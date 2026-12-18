@@ -49,7 +49,7 @@ export function AllocationSuggestionsPanel({ region = 'default' }: { region?: st
       <div className="card-header">
         <div className="card-title-row">
           <Compass size={19} aria-hidden="true" />
-          <h2>Haversine Allocation Suggestions</h2>
+          <h2>Recommended Dispatch Matches</h2>
         </div>
 
         <div className="inline-controls">

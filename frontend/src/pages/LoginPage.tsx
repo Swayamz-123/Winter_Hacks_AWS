@@ -1,16 +1,38 @@
-import { KeyRound, LogIn } from 'lucide-react';
+import { CheckCircle2, KeyRound, Lock, Mail } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
+import blanketRunLogo from '../assests/blanket_run.png';
+import { WinterIllustration } from '../components/WinterIllustration';
 import { useAuth } from '../features/auth/AuthContext';
 import { AUTH_MODE } from '../features/auth/authService';
 import { ApiError } from '../services/apiClient';
 import { USER_ROLES, type UserRole } from '../types/domain';
 
-const QUICK_ACCOUNTS: Array<{ label: string; userId: string; role: UserRole }> = [
-  { label: 'Admin (admin-1)', userId: 'admin-1', role: 'ADMIN' },
-  { label: 'Center Manager (mgr-1)', userId: 'mgr-1', role: 'CENTER_MANAGER' },
-  { label: 'Shelter Coordinator (coord-1)', userId: 'coord-1', role: 'SHELTER_COORDINATOR' },
-  { label: 'Volunteer (vol-1)', userId: 'vol-1', role: 'VOLUNTEER' },
+const QUICK_ACCOUNTS: Array<{
+  title: string;
+  subtitle: string;
+  userId: string;
+  role: UserRole;
+}> = [
+  { title: 'Administrator', subtitle: 'Operations & allocations', userId: 'admin-1', role: 'ADMIN' },
+  {
+    title: 'Center Manager',
+    subtitle: 'Donations & center stock',
+    userId: 'mgr-1',
+    role: 'CENTER_MANAGER',
+  },
+  {
+    title: 'Shelter Coordinator',
+    subtitle: 'Demand & delivery receipts',
+    userId: 'coord-1',
+    role: 'SHELTER_COORDINATOR',
+  },
+  {
+    title: 'Volunteer Driver',
+    subtitle: 'Map pickups & deliveries',
+    userId: 'vol-1',
+    role: 'VOLUNTEER',
+  },
 ];
 
 export function LoginPage() {
@@ -49,7 +71,7 @@ export function LoginPage() {
       await loginWithCognito(email.trim(), password);
       navigate('/dashboard');
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Cognito sign-in failed');
+      setError(err instanceof ApiError ? err.message : 'Invalid email or password');
     } finally {
       setIsSubmitting(false);
     }
@@ -62,110 +84,154 @@ export function LoginPage() {
 
   return (
     <div className="page-container narrow-container">
-      <section className="card">
-        <div className="card-header">
-          <div className="card-title-row">
-            <KeyRound size={20} aria-hidden="true" />
-            <h1>Sign In to Blanket Run</h1>
-          </div>
-          <span className="env-badge">
-            {AUTH_MODE === 'cognito' ? 'Amazon Cognito' : 'Dev Auth Mode'}
-          </span>
-        </div>
-
-        {AUTH_MODE === 'cognito' ? (
-          <form onSubmit={handleCognitoSubmit} className="stack-sm">
-            <p className="muted-text">
-              Sign in with your Amazon Cognito email and password. Your role group is verified
-              from your Cognito ID token on the backend.
-            </p>
-            <label className="field">
-              <span>Email</span>
-              <input
-                type="email"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
+      <div className="auth-split-layout">
+        <aside className="auth-brand-pane">
+          <div className="stack-md">
+            <div className="auth-logo-card">
+              <img
+                src={blanketRunLogo}
+                alt="Blanket Run"
+                className="auth-logo-img"
               />
-            </label>
-            <label className="field">
-              <span>Password</span>
-              <input
-                type="password"
-                required
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-              />
-            </label>
-            {error && (
-              <div className="status-banner status-error" role="alert">
-                <span>{error}</span>
-              </div>
-            )}
-            <button type="submit" className="primary-button" disabled={isSubmitting}>
-              {isSubmitting ? 'Signing in...' : 'Sign In with Cognito'}
-            </button>
-          </form>
-        ) : (
-          <>
-            <p className="muted-text">
-              Local development uses signed HMAC JWTs issued by{' '}
-              <code>/api/v1/auth/dev-login</code>. In cloud deployments (
-              <code>VITE_AUTH_MODE=cognito</code>), Amazon Cognito handles sign-in.
-            </p>
-
-            <div className="quick-login-grid">
-              {QUICK_ACCOUNTS.map((acc) => (
-                <button
-                  key={acc.userId}
-                  type="button"
-                  className="refresh-button"
-                  disabled={isSubmitting}
-                  onClick={() => void signInDev(acc.userId, acc.role)}
-                >
-                  <LogIn size={14} aria-hidden="true" />
-                  <span>{acc.label}</span>
-                </button>
-              ))}
             </div>
+            <div>
+              <h2>Coordinated Winter Relief</h2>
+              <p>
+                Connecting community collection hubs, shelter coordinators, and volunteer drivers
+                with real-time route visibility.
+              </p>
+            </div>
+            <ul className="auth-role-highlights">
+              <li>
+                <CheckCircle2 size={15} aria-hidden="true" />
+                <span>Role-tailored workspaces for every team member</span>
+              </li>
+              <li>
+                <CheckCircle2 size={15} aria-hidden="true" />
+                <span>Live map-based pickup discovery and delivery confirmation</span>
+              </li>
+              <li>
+                <CheckCircle2 size={15} aria-hidden="true" />
+                <span>Automatic demand balancing and delivery alerts</span>
+              </li>
+            </ul>
+          </div>
 
-            <form onSubmit={handleDevSubmit} className="stack-sm">
+          <WinterIllustration />
+        </aside>
+
+        <section className="auth-form-pane">
+          <div className="card-header">
+            <div className="card-title-row">
+              <KeyRound size={20} aria-hidden="true" />
+              <h1>Sign In</h1>
+            </div>
+            <span className="env-badge">
+              {AUTH_MODE === 'cognito' ? 'Team Account' : 'Demo Workspace'}
+            </span>
+          </div>
+
+          {AUTH_MODE === 'cognito' ? (
+            <form onSubmit={handleCognitoSubmit} className="stack-md">
+              <p className="muted-text">
+                Enter your Blanket Run team credentials to access your role workspace.
+              </p>
               <label className="field">
-                <span>User ID</span>
+                <span>
+                  <Mail size={13} aria-hidden="true" /> Email Address
+                </span>
                 <input
+                  type="email"
                   required
-                  value={userId}
-                  onChange={(e) => setUserId(e.target.value)}
+                  autoComplete="email"
+                  placeholder="you@blanketrun.org"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
                 />
               </label>
-
               <label className="field">
-                <span>Role</span>
-                <select
-                  value={role}
-                  onChange={(e) => setRole(e.target.value as UserRole)}
-                >
-                  {USER_ROLES.map((r) => (
-                    <option key={r} value={r}>
-                      {r}
-                    </option>
-                  ))}
-                </select>
+                <span>
+                  <Lock size={13} aria-hidden="true" /> Password
+                </span>
+                <input
+                  type="password"
+                  required
+                  autoComplete="current-password"
+                  placeholder="Enter your password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                />
               </label>
-
               {error && (
                 <div className="status-banner status-error" role="alert">
                   <span>{error}</span>
                 </div>
               )}
-
               <button type="submit" className="primary-button" disabled={isSubmitting}>
-                {isSubmitting ? 'Signing in...' : 'Sign In'}
+                {isSubmitting ? 'Signing in...' : 'Sign In to Workspace'}
               </button>
             </form>
-          </>
-        )}
-      </section>
+          ) : (
+            <div className="stack-md">
+              <p className="muted-text">
+                Choose a role workspace for quick local access, or sign in with a custom user ID.
+              </p>
+
+              <div className="quick-login-grid">
+                {QUICK_ACCOUNTS.map((acc) => (
+                  <button
+                    key={acc.userId}
+                    type="button"
+                    className="quick-role-btn"
+                    disabled={isSubmitting}
+                    onClick={() => void signInDev(acc.userId, acc.role)}
+                  >
+                    <span className="quick-role-title">{acc.title}</span>
+                    <span className="quick-role-sub">{acc.subtitle}</span>
+                  </button>
+                ))}
+              </div>
+
+              <form onSubmit={handleDevSubmit} className="inline-form">
+                <div className="form-grid">
+                  <label className="field">
+                    <span>User ID</span>
+                    <input
+                      required
+                      value={userId}
+                      onChange={(e) => setUserId(e.target.value)}
+                    />
+                  </label>
+
+                  <label className="field">
+                    <span>Role</span>
+                    <select
+                      value={role}
+                      onChange={(e) => setRole(e.target.value as UserRole)}
+                    >
+                      {USER_ROLES.map((r) => (
+                        <option key={r} value={r}>
+                          {r}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+
+                {error && (
+                  <div className="status-banner status-error" role="alert">
+                    <span>{error}</span>
+                  </div>
+                )}
+
+                <button type="submit" className="secondary-button" disabled={isSubmitting}>
+                  {isSubmitting ? 'Signing in...' : 'Continue with Custom ID'}
+                </button>
+              </form>
+            </div>
+          )}
+        </section>
+      </div>
     </div>
   );
 }
