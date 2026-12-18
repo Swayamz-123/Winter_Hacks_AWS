@@ -10,6 +10,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
+import { LocationPickerMap } from '../../components/LocationPickerMap';
 import { MetricCard } from '../../components/MetricCard';
 import { StatusBadge } from '../../components/StatusBadge';
 import { ApiError } from '../../services/apiClient';
@@ -234,9 +235,9 @@ export function AdminDashboard() {
     <div className="stack-lg">
       <div className="dashboard-toolbar">
         <div>
-          <h1>Admin Operations Dashboard</h1>
+          <h1>Operations Command</h1>
           <p className="muted-text">
-            Monitor relief inventory, approve Haversine allocations, and resolve over-allocations.
+            Coordinate regional winter stock, approve dispatch matches, and balance shelter needs.
           </p>
         </div>
         <label className="field compact-field">
@@ -356,6 +357,16 @@ export function AdminDashboard() {
                 onChange={(e) => setCenterAddress(e.target.value)}
               />
             </label>
+            <LocationPickerMap
+              latitude={Number(centerLat)}
+              longitude={Number(centerLng)}
+              pinColor="#232F3E"
+              label="Drag hub pin or click map to auto-fill coordinates"
+              onChange={(nextLat, nextLng) => {
+                setCenterLat(String(nextLat));
+                setCenterLng(String(nextLng));
+              }}
+            />
             <div className="form-grid">
               <label className="field">
                 <span>Latitude</span>
@@ -379,9 +390,9 @@ export function AdminDashboard() {
               </label>
             </div>
             <label className="field">
-              <span>Manager User IDs (comma-separated)</span>
+              <span>Assigned Managers</span>
               <input
-                placeholder="Paste manager sub ID(s)"
+                placeholder="Select below or enter user IDs (comma-separated)"
                 value={centerManagers}
                 onChange={(e) => setCenterManagers(e.target.value)}
               />
@@ -447,6 +458,16 @@ export function AdminDashboard() {
                 onChange={(e) => setShelterAddress(e.target.value)}
               />
             </label>
+            <LocationPickerMap
+              latitude={Number(shelterLat)}
+              longitude={Number(shelterLng)}
+              pinColor="#FF9900"
+              label="Drag shelter pin or click map to auto-fill coordinates"
+              onChange={(nextLat, nextLng) => {
+                setShelterLat(String(nextLat));
+                setShelterLng(String(nextLng));
+              }}
+            />
             <div className="form-grid">
               <label className="field">
                 <span>Latitude</span>
@@ -481,9 +502,9 @@ export function AdminDashboard() {
               </label>
             </div>
             <label className="field">
-              <span>Coordinator User IDs (comma-separated)</span>
+              <span>Assigned Coordinators</span>
               <input
-                placeholder="Paste coordinator sub ID(s)"
+                placeholder="Select below or enter user IDs (comma-separated)"
                 value={shelterCoordinators}
                 onChange={(e) => setShelterCoordinators(e.target.value)}
               />
@@ -537,7 +558,7 @@ export function AdminDashboard() {
               >
                 {centers.map((c) => (
                   <option key={c.centerId} value={c.centerId}>
-                    {c.name} ({c.centerId.slice(0, 8)})
+                    {c.name}
                   </option>
                 ))}
               </select>
@@ -700,7 +721,7 @@ export function AdminDashboard() {
         <div className="card-header">
           <div className="card-title-row">
             <ClipboardList size={18} aria-hidden="true" />
-            <h2>Immutable Operations Audit Log</h2>
+            <h2>Recent Activity</h2>
           </div>
           <button
             type="button"
@@ -718,16 +739,16 @@ export function AdminDashboard() {
         </div>
 
         {audits.length === 0 ? (
-          <p className="muted-text">No audit events recorded yet.</p>
+          <p className="muted-text">No recent activity recorded yet.</p>
         ) : (
           <div className="table-wrap">
             <table className="data-table">
               <thead>
                 <tr>
                   <th>Time</th>
-                  <th>Action</th>
-                  <th>Entity</th>
-                  <th>Actor</th>
+                  <th>Event</th>
+                  <th>Category</th>
+                  <th>Role</th>
                 </tr>
               </thead>
               <tbody>
@@ -735,14 +756,10 @@ export function AdminDashboard() {
                   <tr key={`${a.pk}-${a.sk}`}>
                     <td>{new Date(a.createdAt).toLocaleString()}</td>
                     <td>
-                      <strong>{a.action}</strong>
+                      <strong>{(a.action ?? 'UPDATE').replace(/_/g, ' ')}</strong>
                     </td>
-                    <td>
-                      {a.entityType} <code>{a.entityId?.slice(0, 12)}</code>
-                    </td>
-                    <td>
-                      {a.actorId} ({a.actorRole})
-                    </td>
+                    <td>{(a.entityType ?? 'SYSTEM').replace(/_/g, ' ')}</td>
+                    <td>{a.actorRole ?? 'System'}</td>
                   </tr>
                 ))}
               </tbody>

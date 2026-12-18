@@ -92,13 +92,11 @@ export function UserManagementPanel() {
       <section className="card">
         <div className="card-title-row">
           <Users size={18} aria-hidden="true" />
-          <h2>User &amp; Role Management</h2>
+          <h2>Team Access &amp; Roles</h2>
         </div>
         <p className="muted-text">
-          Running in local <code>AUTH_MODE=dev</code>. Use any user ID (e.g.{' '}
-          <code>mgr-1</code>, <code>coord-1</code>, <code>vol-1</code>) on{' '}
-          <code>/#/login</code>. When deployed with <code>VITE_AUTH_MODE=cognito</code>, this
-          panel manages Amazon Cognito users and role groups directly.
+          Running in local demo mode. Switch roles anytime from the Sign In page using quick
+          demo accounts.
         </p>
       </section>
     );
@@ -111,7 +109,7 @@ export function UserManagementPanel() {
       <div className="card-header">
         <div className="card-title-row">
           <Users size={18} aria-hidden="true" />
-          <h2>Cognito User &amp; Role Management</h2>
+          <h2>Team Access &amp; Role Management</h2>
         </div>
         <button
           type="button"
@@ -129,8 +127,8 @@ export function UserManagementPanel() {
       </div>
 
       <p className="muted-text">
-        Create accounts for each Blanket Run role and copy a manager/coordinator&apos;s User ID
-        (<code>sub</code>) when assigning centers or shelters.
+        Create team accounts for each Blanket Run role and assign managers or coordinators to
+        centers and shelters.
       </p>
 
       <form onSubmit={handleSubmit} className="inline-form">

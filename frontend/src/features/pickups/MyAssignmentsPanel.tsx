@@ -140,7 +140,7 @@ export function MyAssignmentsPanel() {
           <h2>My Assigned Pickups</h2>
         </div>
         <span className="muted-text">
-          S3 Evidence Upload: {s3Enabled ? 'Active' : 'Optional (S3 disabled in local mode)'}
+          {s3Enabled ? 'Photo proof upload ready' : 'Photo proof optional'}
         </span>
       </div>
 

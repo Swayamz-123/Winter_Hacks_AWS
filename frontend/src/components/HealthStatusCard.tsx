@@ -1,17 +1,16 @@
 import { Activity, AlertCircle, CheckCircle2, RefreshCw } from 'lucide-react';
 import { useHealthCheck } from '../hooks/useHealthCheck';
-import { API_BASE_URL } from '../services/apiClient';
 
 export function HealthStatusCard() {
   const { data, isLoading, isError, error, refetch, isFetching } =
     useHealthCheck();
 
   return (
-    <section className="card" aria-label="Backend API health status">
+    <section className="card" aria-label="Service health status">
       <div className="card-header">
         <div className="card-title-row">
           <Activity size={20} aria-hidden="true" />
-          <h2>Backend Health Check</h2>
+          <h2>Platform Availability</h2>
         </div>
         <button
           type="button"
@@ -28,17 +27,13 @@ export function HealthStatusCard() {
         </button>
       </div>
 
-      <p className="endpoint-text">
-        Target: <code>{API_BASE_URL}/health</code>
-      </p>
-
-      {isLoading && <p className="status-text">Checking backend status...</p>}
+      {isLoading && <p className="status-text">Checking platform availability...</p>}
 
       {isError && (
         <div className="status-banner status-error" role="alert">
           <AlertCircle size={18} aria-hidden="true" />
           <span>
-            Unable to reach backend:{' '}
+            Service currently unreachable:{' '}
             {error instanceof Error ? error.message : 'Unknown error'}
           </span>
         </div>
@@ -48,10 +43,9 @@ export function HealthStatusCard() {
         <div className="status-banner status-ok">
           <CheckCircle2 size={18} aria-hidden="true" />
           <div>
-            <strong>Status: {data.status}</strong>
+            <strong>All systems operational</strong>
             <div className="meta-row">
-              <span>Service: {data.service}</span>
-              <span>Timestamp: {data.timestamp}</span>
+              <span>Last checked: {new Date(data.timestamp).toLocaleTimeString()}</span>
             </div>
           </div>
         </div>

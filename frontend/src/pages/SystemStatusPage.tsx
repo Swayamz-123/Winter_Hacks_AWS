@@ -4,8 +4,8 @@ export function SystemStatusPage() {
   return (
     <div className="page-container">
       <div className="hero">
-        <h1>System Health &amp; API Status</h1>
-        <p>Live backend health check against the configured Express 5 &amp; DynamoDB API.</p>
+        <h1>Service Status</h1>
+        <p>Live availability check for Blanket Run coordination services.</p>
       </div>
       <HealthStatusCard />
     </div>

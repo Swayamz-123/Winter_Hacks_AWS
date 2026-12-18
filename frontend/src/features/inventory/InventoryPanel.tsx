@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { PackagePlus, Trash2 } from 'lucide-react';
+import { CheckCircle2, PackagePlus, Trash2 } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { ApiError } from '../../services/apiClient';
 import { ITEM_TYPES, type ItemType } from '../../types/domain';
@@ -99,7 +99,7 @@ export function InventoryPanel({
         <div>
           <h2>Inventory Ledger — {centerName}</h2>
           <p className="muted-text">
-            Invariant: totalReceived = available + reserved + inTransit + distributed + writtenOff
+            Live breakdown of donated, available, reserved, in-transit, and delivered stock.
           </p>
         </div>
       </div>
@@ -120,7 +120,7 @@ export function InventoryPanel({
                 <th>In Transit</th>
                 <th>Distributed</th>
                 <th>Written Off</th>
-                <th>Invariant</th>
+                <th>Ledger Status</th>
               </tr>
             </thead>
             <tbody>
@@ -138,14 +138,17 @@ export function InventoryPanel({
                       <strong>{row.itemType}</strong>
                     </td>
                     <td>{row.totalReceived}</td>
-                    <td>{row.availableQty}</td>
+                    <td>
+                      <strong style={{ color: '#15803D' }}>{row.availableQty}</strong>
+                    </td>
                     <td>{row.reservedQty}</td>
                     <td>{row.inTransitQty}</td>
                     <td>{row.distributedQty}</td>
                     <td>{row.writtenOffQty}</td>
                     <td>
                       <span className={`status-badge ${valid ? 'badge-green' : 'badge-red'}`}>
-                        {valid ? 'Balanced' : 'Mismatch'}
+                        {valid && <CheckCircle2 size={12} aria-hidden="true" />}
+                        <span>{valid ? 'Balanced' : 'Check'}</span>
                       </span>
                     </td>
                   </tr>
