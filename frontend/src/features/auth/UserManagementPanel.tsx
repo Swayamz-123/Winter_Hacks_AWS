@@ -1,7 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Copy, RefreshCw, UserPlus, Users } from 'lucide-react';
+import { Check, Copy, Eye, EyeOff, RefreshCw, UserPlus, Users } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
+import { EmptyState, ErrorState, SkeletonRows } from '../../components/FeedbackStates';
 import { StatusBadge } from '../../components/StatusBadge';
+import { useToast } from '../../components/ToastContext';
 import { ApiError } from '../../services/apiClient';
 import { USER_ROLES, type UserRole } from '../../types/domain';
 import { queryKeys } from '../../utils/queryKeys';
@@ -14,19 +16,26 @@ import {
 
 export function UserManagementPanel() {
   const queryClient = useQueryClient();
+  const { pushToast } = useToast();
   const [email, setEmail] = useState('');
   const [name, setName] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [role, setRole] = useState<UserRole>('VOLUNTEER');
-  const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(
-    null,
-  );
 
   const usersQuery = useQuery({
     queryKey: queryKeys.cognitoUsers,
     queryFn: listCognitoUsers,
     enabled: AUTH_MODE === 'cognito',
   });
+
+  const pwChecks = {
+    length: password.length >= 8,
+    upper: /[A-Z]/.test(password),
+    lower: /[a-z]/.test(password),
+    digit: /\d/.test(password),
+  };
+  const pwValid = pwChecks.length && pwChecks.upper && pwChecks.lower && pwChecks.digit;
 
   const createMutation = useMutation({
     mutationFn: () =>
@@ -40,16 +49,18 @@ export function UserManagementPanel() {
       setEmail('');
       setName('');
       setPassword('');
-      setFeedback({
-        type: 'ok',
-        text: `Created ${res.user.email} in role ${res.user.groups[0] ?? role} (ID: ${res.user.sub ?? res.user.username}).`,
+      pushToast({
+        tone: 'success',
+        title: 'User Created',
+        message: `${res.user.email} added to ${res.user.groups[0] ?? role}.`,
       });
       await queryClient.invalidateQueries({ queryKey: queryKeys.cognitoUsers });
     },
     onError: (err) => {
-      setFeedback({
-        type: 'err',
-        text: err instanceof ApiError ? err.message : 'Failed to create Cognito user',
+      pushToast({
+        tone: 'error',
+        title: 'User creation failed',
+        message: err instanceof ApiError ? err.message : 'Unable to create Cognito user.',
       });
     },
   });
@@ -58,32 +69,40 @@ export function UserManagementPanel() {
     mutationFn: ({ username, newRole }: { username: string; newRole: UserRole }) =>
       assignCognitoUserRole(username, newRole),
     onSuccess: async (res) => {
-      setFeedback({
-        type: 'ok',
-        text: `Updated role for ${res.username} to ${res.role}.`,
+      pushToast({
+        tone: 'success',
+        title: 'Role Updated',
+        message: `Updated role for ${res.username} to ${res.role}.`,
       });
       await queryClient.invalidateQueries({ queryKey: queryKeys.cognitoUsers });
     },
     onError: (err) => {
-      setFeedback({
-        type: 'err',
-        text: err instanceof ApiError ? err.message : 'Failed to update role',
+      pushToast({
+        tone: 'error',
+        title: 'Role update failed',
+        message: err instanceof ApiError ? err.message : 'Failed to update role.',
       });
     },
   });
 
   function handleSubmit(e: FormEvent) {
     e.preventDefault();
-    setFeedback(null);
+    if (!pwValid) {
+      pushToast({
+        tone: 'warning',
+        message: 'Password must be 8+ characters with uppercase, lowercase, and a number.',
+      });
+      return;
+    }
     createMutation.mutate();
   }
 
   async function copyUserId(id: string) {
     try {
       await navigator.clipboard.writeText(id);
-      setFeedback({ type: 'ok', text: `Copied User ID: ${id}` });
+      pushToast({ tone: 'success', message: `Copied User ID (${id.slice(0, 12)}…)` });
     } catch {
-      setFeedback({ type: 'err', text: `User ID: ${id}` });
+      pushToast({ tone: 'info', title: 'User ID', message: id });
     }
   }
 
@@ -92,11 +111,12 @@ export function UserManagementPanel() {
       <section className="card">
         <div className="card-title-row">
           <Users size={18} aria-hidden="true" />
-          <h2>Team Access &amp; Roles</h2>
+          <h2>Team Access &amp; Role Management</h2>
         </div>
         <p className="muted-text">
-          Running in local demo mode. Switch roles anytime from the Sign In page using quick
-          demo accounts.
+          Running in local demo mode. Switch roles anytime from the sign-in screen using any quick
+          demo role account. When deployed with Amazon Cognito, this panel lets admins create users
+          and manage role groups live.
         </p>
       </section>
     );
@@ -105,7 +125,7 @@ export function UserManagementPanel() {
   const users = usersQuery.data?.users ?? [];
 
   return (
-    <section className="card">
+    <section className="card stack-md">
       <div className="card-header">
         <div className="card-title-row">
           <Users size={18} aria-hidden="true" />
@@ -127,11 +147,11 @@ export function UserManagementPanel() {
       </div>
 
       <p className="muted-text">
-        Create team accounts for each Blanket Run role and assign managers or coordinators to
-        centers and shelters.
+        Provision Amazon Cognito users for each Blanket Run role and link their User IDs to
+        collection centers and shelters.
       </p>
 
-      <form onSubmit={handleSubmit} className="inline-form">
+      <form onSubmit={handleSubmit} className="inline-form" style={{ marginTop: 0 }}>
         <div className="form-grid">
           <label className="field">
             <span>Email</span>
@@ -153,22 +173,29 @@ export function UserManagementPanel() {
             />
           </label>
           <label className="field">
-            <span>Password (8+ chars, A-z + 0-9)</span>
-            <input
-              type="password"
-              required
-              minLength={8}
-              placeholder="StrongPass123"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-            />
+            <span>Password</span>
+            <div className="password-input-wrap">
+              <input
+                type={showPassword ? 'text' : 'password'}
+                required
+                minLength={8}
+                placeholder="Min 8 chars, A-z & 0-9"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+              />
+              <button
+                type="button"
+                className="password-toggle-btn"
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                onClick={() => setShowPassword((prev) => !prev)}
+              >
+                {showPassword ? <EyeOff size={15} /> : <Eye size={15} />}
+              </button>
+            </div>
           </label>
           <label className="field">
-            <span>Role</span>
-            <select
-              value={role}
-              onChange={(e) => setRole(e.target.value as UserRole)}
-            >
+            <span>Role Group</span>
+            <select value={role} onChange={(e) => setRole(e.target.value as UserRole)}>
               {USER_ROLES.map((r) => (
                 <option key={r} value={r}>
                   {r}
@@ -178,11 +205,28 @@ export function UserManagementPanel() {
           </label>
         </div>
 
+        {password.length > 0 && (
+          <div className="pw-rules" aria-live="polite">
+            <span className={pwChecks.length ? 'pw-ok' : 'pw-miss'}>
+              <Check size={12} aria-hidden="true" /> 8+ chars
+            </span>
+            <span className={pwChecks.upper ? 'pw-ok' : 'pw-miss'}>
+              <Check size={12} aria-hidden="true" /> Uppercase
+            </span>
+            <span className={pwChecks.lower ? 'pw-ok' : 'pw-miss'}>
+              <Check size={12} aria-hidden="true" /> Lowercase
+            </span>
+            <span className={pwChecks.digit ? 'pw-ok' : 'pw-miss'}>
+              <Check size={12} aria-hidden="true" /> Number
+            </span>
+          </div>
+        )}
+
         <div className="form-actions">
           <button
             type="submit"
             className="primary-button"
-            disabled={createMutation.isPending}
+            disabled={createMutation.isPending || (password.length > 0 && !pwValid)}
           >
             <UserPlus size={15} aria-hidden="true" />
             <span>{createMutation.isPending ? 'Creating...' : 'Create User'}</span>
@@ -190,35 +234,35 @@ export function UserManagementPanel() {
         </div>
       </form>
 
-      {feedback && (
-        <div
-          className={`status-banner ${feedback.type === 'ok' ? 'status-ok' : 'status-error'}`}
-          role="status"
-        >
-          <span>{feedback.text}</span>
-        </div>
-      )}
-
-      {usersQuery.isLoading ? (
-        <p className="status-text">Loading Cognito users...</p>
+      {usersQuery.isError ? (
+        <ErrorState
+          title="Unable to load Cognito users"
+          message={usersQuery.error instanceof Error ? usersQuery.error.message : undefined}
+          onRetry={() => void usersQuery.refetch()}
+        />
+      ) : usersQuery.isLoading ? (
+        <SkeletonRows rows={3} />
       ) : users.length === 0 ? (
-        <p className="muted-text">No users found in Cognito User Pool.</p>
+        <EmptyState
+          icon={<Users size={26} />}
+          title="No users found"
+          description="Create your first team member using the form above."
+        />
       ) : (
         <div className="table-wrap">
           <table className="data-table">
             <thead>
               <tr>
-                <th>Email</th>
-                <th>User ID (sub)</th>
-                <th>Role Group</th>
-                <th>Change Role</th>
+                <th scope="col">Email</th>
+                <th scope="col">User ID (sub)</th>
+                <th scope="col">Current Role</th>
+                <th scope="col">Assign Role</th>
               </tr>
             </thead>
             <tbody>
               {users.map((u) => {
                 const userId = u.sub ?? u.username;
-                const currentRole = (USER_ROLES.find((r) => u.groups.includes(r)) ??
-                  'VOLUNTEER') as UserRole;
+                const assignedRole = USER_ROLES.find((r) => u.groups.includes(r));
                 return (
                   <tr key={u.username}>
                     <td>
@@ -235,25 +279,29 @@ export function UserManagementPanel() {
                           title="Copy full User ID"
                         >
                           <Copy size={12} aria-hidden="true" />
-                          <span>Copy ID</span>
+                          <span>Copy</span>
                         </button>
                       </div>
                     </td>
                     <td>
-                      <StatusBadge status={currentRole} />
+                      {assignedRole ? (
+                        <StatusBadge status={assignedRole} />
+                      ) : (
+                        <span className="status-badge badge-gray">Unassigned</span>
+                      )}
                     </td>
                     <td>
                       <select
                         aria-label={`Change role for ${u.email ?? u.username}`}
-                        value={currentRole}
+                        value={assignedRole ?? ''}
                         disabled={roleMutation.isPending}
-                        onChange={(e) =>
-                          roleMutation.mutate({
-                            username: u.username,
-                            newRole: e.target.value as UserRole,
-                          })
-                        }
+                        onChange={(e) => {
+                          const next = e.target.value as UserRole | '';
+                          if (!next) return;
+                          roleMutation.mutate({ username: u.username, newRole: next });
+                        }}
                       >
+                        {!assignedRole && <option value="">Select role...</option>}
                         {USER_ROLES.map((r) => (
                           <option key={r} value={r}>
                             {r}

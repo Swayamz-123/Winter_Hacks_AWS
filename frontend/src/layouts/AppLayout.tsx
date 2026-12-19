@@ -1,4 +1,4 @@
-import { LayoutDashboard, LogOut, Menu, ShieldCheck, X } from 'lucide-react';
+import { Activity, LayoutDashboard, LogOut, Menu, X } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import blanketRunLogo from '../assests/blanket_run.png';
@@ -12,6 +12,22 @@ const ROLE_LABELS: Record<string, string> = {
   VOLUNTEER: 'Volunteer',
 };
 
+const ROLE_CHIP_CLASS: Record<string, string> = {
+  ADMIN: 'role-dot-amber',
+  CENTER_MANAGER: 'role-dot-teal',
+  SHELTER_COORDINATOR: 'role-dot-indigo',
+  VOLUNTEER: 'role-dot-green',
+};
+
+function getInitials(nameOrEmail: string): string {
+  const clean = nameOrEmail.split('@')[0]?.trim() ?? 'U';
+  const parts = clean.split(/[\s._-]+/).filter(Boolean);
+  if (parts.length >= 2) {
+    return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
+  }
+  return clean.slice(0, 2).toUpperCase();
+}
+
 export function AppLayout({ children }: { children: ReactNode }) {
   const { user, logout } = useAuth();
   const location = useLocation();
@@ -21,8 +37,14 @@ export function AppLayout({ children }: { children: ReactNode }) {
   const toggleMenu = () =>
     setOpenForPath((prev) => (prev === location.pathname ? null : location.pathname));
 
+  const displayName = user?.name ?? user?.email ?? user?.userId ?? '';
+
   return (
     <div className="app-shell">
+      <a href="#main-content" className="skip-link">
+        Skip to content
+      </a>
+
       <header className="app-header">
         <div className="app-header-inner">
           <div className="header-left">
@@ -33,8 +55,8 @@ export function AppLayout({ children }: { children: ReactNode }) {
                 className="brand-logo-img"
               />
             </Link>
-            {user && (
-              <nav className="header-nav desktop-only" aria-label="Primary navigation">
+            <nav className="header-nav desktop-only" aria-label="Primary navigation">
+              {user && (
                 <Link
                   to="/dashboard"
                   className={
@@ -46,26 +68,39 @@ export function AppLayout({ children }: { children: ReactNode }) {
                   <LayoutDashboard size={15} aria-hidden="true" />
                   <span>Workspace</span>
                 </Link>
-              </nav>
-            )}
+              )}
+              <Link
+                to="/status"
+                className={
+                  location.pathname.startsWith('/status')
+                    ? 'nav-link nav-link-active'
+                    : 'nav-link'
+                }
+              >
+                <Activity size={15} aria-hidden="true" />
+                <span>Status</span>
+              </Link>
+            </nav>
           </div>
 
           <div className="header-right desktop-only">
             {user ? (
               <>
                 <NotificationBell />
-                <span className="role-pill" title={user.email ?? user.userId}>
-                  <ShieldCheck size={14} aria-hidden="true" />
-                  <span>
-                    {user.name ?? user.email ?? user.userId} ·{' '}
-                    {ROLE_LABELS[user.role] ?? user.role}
+                <span className="role-pill" title={`${displayName} (${user.role})`}>
+                  <span
+                    className={`avatar-chip ${ROLE_CHIP_CLASS[user.role] ?? 'role-dot-teal'}`}
+                    aria-hidden="true"
+                  >
+                    {getInitials(displayName)}
+                  </span>
+                  <span className="role-pill-text">
+                    <span className="role-pill-name">{displayName.split('@')[0]}</span>
+                    <span className="role-pill-sep">·</span>
+                    <span className="role-pill-role">{ROLE_LABELS[user.role] ?? user.role}</span>
                   </span>
                 </span>
-                <button
-                  type="button"
-                  className="refresh-button"
-                  onClick={logout}
-                >
+                <button type="button" className="refresh-button" onClick={logout}>
                   <LogOut size={15} aria-hidden="true" />
                   <span>Sign Out</span>
                 </button>
@@ -93,25 +128,41 @@ export function AppLayout({ children }: { children: ReactNode }) {
 
         {menuOpen && (
           <nav className="mobile-nav-menu" aria-label="Mobile navigation">
+            {user && (
+              <Link
+                to="/dashboard"
+                className={
+                  location.pathname.startsWith('/dashboard')
+                    ? 'nav-link nav-link-active'
+                    : 'nav-link'
+                }
+                onClick={closeMenu}
+              >
+                <LayoutDashboard size={16} aria-hidden="true" />
+                <span>Workspace</span>
+              </Link>
+            )}
+            <Link
+              to="/status"
+              className={
+                location.pathname.startsWith('/status') ? 'nav-link nav-link-active' : 'nav-link'
+              }
+              onClick={closeMenu}
+            >
+              <Activity size={16} aria-hidden="true" />
+              <span>Service Status</span>
+            </Link>
             {user ? (
               <>
-                <Link
-                  to="/dashboard"
-                  className={
-                    location.pathname.startsWith('/dashboard')
-                      ? 'nav-link nav-link-active'
-                      : 'nav-link'
-                  }
-                  onClick={closeMenu}
-                >
-                  <LayoutDashboard size={16} aria-hidden="true" />
-                  <span>Workspace</span>
-                </Link>
                 <span className="role-pill mobile-role-pill" title={user.email ?? user.userId}>
-                  <ShieldCheck size={14} aria-hidden="true" />
+                  <span
+                    className={`avatar-chip ${ROLE_CHIP_CLASS[user.role] ?? 'role-dot-teal'}`}
+                    aria-hidden="true"
+                  >
+                    {getInitials(displayName)}
+                  </span>
                   <span>
-                    {user.name ?? user.email ?? user.userId} ·{' '}
-                    {ROLE_LABELS[user.role] ?? user.role}
+                    {displayName} · {ROLE_LABELS[user.role] ?? user.role}
                   </span>
                 </span>
                 <button
@@ -138,7 +189,26 @@ export function AppLayout({ children }: { children: ReactNode }) {
           </nav>
         )}
       </header>
-      <main className="app-main">{children}</main>
+
+      <main id="main-content" className="app-main">
+        {children}
+      </main>
+
+      <footer className="app-footer">
+        <div className="app-footer-inner">
+          <div className="footer-brand">
+            <strong>Blanket Run</strong>
+            <span className="footer-sep">·</span>
+            <span>Warmth, where it&apos;s needed most</span>
+          </div>
+          <div className="footer-meta">
+            <span>Built on AWS Serverless (Amplify · API Gateway · Lambda · DynamoDB · S3)</span>
+            <Link to="/status" className="footer-link">
+              System Status
+            </Link>
+          </div>
+        </div>
+      </footer>
     </div>
   );
 }

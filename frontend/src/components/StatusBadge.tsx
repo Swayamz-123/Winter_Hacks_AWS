@@ -10,8 +10,13 @@ const STATUS_CLASS_MAP: Record<string, string> = {
   CANCELLED: 'badge-gray',
   UNMET: 'badge-amber',
   PARTIAL: 'badge-blue',
+  ALLOCATED: 'badge-purple',
   FULFILLED: 'badge-green',
   OVER_ALLOCATED: 'badge-red',
+  ADMIN: 'badge-amber',
+  CENTER_MANAGER: 'badge-purple',
+  SHELTER_COORDINATOR: 'badge-blue',
+  VOLUNTEER: 'badge-green',
 };
 
 export function StatusBadge({ status }: { status: BadgeStatus }) {

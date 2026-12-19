@@ -75,12 +75,22 @@ export interface AdminAnalyticsResponse {
 export function fetchAdminAnalytics(
   filters: AnalyticsFilters,
 ): Promise<AdminAnalyticsResponse> {
-  const params = new URLSearchParams({ region: filters.region || 'default' });
+  const params = new URLSearchParams({ region: filters.region.trim() || 'default' });
   if (filters.itemType) params.set('itemType', filters.itemType);
   if (filters.centerId) params.set('centerId', filters.centerId);
   if (filters.shelterId) params.set('shelterId', filters.shelterId);
-  if (filters.from) params.set('from', new Date(filters.from).toISOString());
-  if (filters.to) params.set('to', new Date(`${filters.to}T23:59:59.999Z`).toISOString());
+  if (filters.from) {
+    const parsedFrom = new Date(filters.from);
+    if (!Number.isNaN(parsedFrom.getTime())) {
+      params.set('from', parsedFrom.toISOString());
+    }
+  }
+  if (filters.to) {
+    const parsedTo = new Date(`${filters.to}T23:59:59.999Z`);
+    if (!Number.isNaN(parsedTo.getTime())) {
+      params.set('to', parsedTo.toISOString());
+    }
+  }
 
   return apiFetch<AdminAnalyticsResponse>(`/operations/analytics?${params.toString()}`);
 }

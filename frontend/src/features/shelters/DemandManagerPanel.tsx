@@ -1,7 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, CheckCircle2, Eye, Save } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Eye, Save, Truck } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
+import { EmptyState, ErrorState, SkeletonRows } from '../../components/FeedbackStates';
+import { ProofLightboxModal, type ProofLightboxState } from '../../components/ProofLightboxModal';
 import { StatusBadge } from '../../components/StatusBadge';
+import { useToast } from '../../components/ToastContext';
 import { ApiError } from '../../services/apiClient';
 import { ITEM_TYPES, type ItemType } from '../../types/domain';
 import { queryKeys } from '../../utils/queryKeys';
@@ -24,15 +27,16 @@ export function DemandManagerPanel({
   canMutate,
 }: DemandManagerPanelProps) {
   const queryClient = useQueryClient();
+  const { pushToast } = useToast();
   const [itemType, setItemType] = useState<ItemType>('BLANKETS');
   const [requestedQty, setRequestedQty] = useState('40');
-  const [feedback, setFeedback] = useState<string | null>(null);
+  const [proofView, setProofView] = useState<ProofLightboxState | null>(null);
 
   const shelterQuery = useQuery({
     queryKey: queryKeys.shelterDetail(shelterId),
     queryFn: () => getShelterDetails(shelterId),
     enabled: Boolean(shelterId),
-    refetchInterval: 12_000,
+    refetchInterval: 15_000,
   });
 
   const overAllocQuery = useQuery({
@@ -42,20 +46,33 @@ export function DemandManagerPanel({
   });
 
   const updateMutation = useMutation({
-    mutationFn: () => upsertShelterDemand(shelterId, itemType, Number(requestedQty)),
+    mutationFn: ({ cat, qty }: { cat: ItemType; qty: number }) =>
+      upsertShelterDemand(shelterId, cat, qty),
     onSuccess: async (res) => {
-      setFeedback(
-        `Updated ${res.demand.itemType} requirement to ${res.demand.requestedQty} (status: ${res.demand.status}).`,
-      );
-      await queryClient.invalidateQueries({ queryKey: queryKeys.shelterDetail(shelterId) });
-      await queryClient.invalidateQueries({
-        queryKey: queryKeys.shelterOverAllocations(shelterId),
+      const over = res.demand.overAllocatedQty ?? 0;
+      pushToast({
+        tone: over > 0 ? 'warning' : 'success',
+        title: over > 0 ? 'Over-Allocation Triggered' : 'Requirement Saved',
+        message:
+          over > 0
+            ? `${res.demand.itemType} lowered to ${res.demand.requestedQty}. Excess committed: ${over}. Admins have been alerted.`
+            : `Updated ${res.demand.itemType} requirement to ${res.demand.requestedQty}.`,
       });
-      await queryClient.invalidateQueries({ queryKey: ['over-allocations', 'all'] });
-      await queryClient.invalidateQueries({ queryKey: ['allocations'] });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.shelterDetail(shelterId) }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.shelterOverAllocations(shelterId) }),
+        queryClient.invalidateQueries({ queryKey: ['over-allocations', 'all'] }),
+        queryClient.invalidateQueries({ queryKey: ['allocations'] }),
+        queryClient.invalidateQueries({ queryKey: ['operations', 'analytics'] }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.notifications }),
+      ]);
     },
     onError: (err) => {
-      setFeedback(err instanceof ApiError ? err.message : 'Failed to update demand');
+      pushToast({
+        tone: 'error',
+        title: 'Failed to update demand',
+        message: err instanceof ApiError ? err.message : 'Please try again.',
+      });
     },
   });
 
@@ -63,29 +80,54 @@ export function DemandManagerPanel({
     mutationFn: (pickupId: string) =>
       confirmDeliveryReceipt(pickupId, 'Confirmed by shelter coordinator'),
     onSuccess: async (res) => {
-      setFeedback(`Confirmed delivery receipt for pickup ${res.pickup.pickupId.slice(0, 8)}.`);
-      await queryClient.invalidateQueries({ queryKey: queryKeys.shelterDetail(shelterId) });
-      await queryClient.invalidateQueries({ queryKey: ['pickups'] });
-      await queryClient.invalidateQueries({ queryKey: ['inventory'] });
+      pushToast({
+        tone: 'success',
+        title: 'Receipt Confirmed',
+        message: `Verified delivery for pickup ${res.pickup.pickupId.slice(0, 8)}.`,
+      });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.shelterDetail(shelterId) }),
+        queryClient.invalidateQueries({ queryKey: ['pickups'] }),
+        queryClient.invalidateQueries({ queryKey: ['inventory'] }),
+        queryClient.invalidateQueries({ queryKey: ['operations', 'analytics'] }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.notifications }),
+      ]);
     },
     onError: (err) => {
-      setFeedback(err instanceof ApiError ? err.message : 'Receipt confirmation failed');
+      pushToast({
+        tone: 'error',
+        title: 'Receipt confirmation failed',
+        message: err instanceof ApiError ? err.message : 'Please try again.',
+      });
     },
   });
 
-  async function handleViewProof(pickupId: string) {
+  async function handleViewProof(
+    pickupId: string,
+    contentType: string,
+    sizeBytes?: number,
+    note?: string,
+  ) {
     try {
       const res = await getEvidenceViewUrl(pickupId);
-      window.open(res.viewUrl, '_blank', 'noopener,noreferrer');
+      setProofView({ pickupId, viewUrl: res.viewUrl, contentType, sizeBytes, note });
     } catch (err) {
-      setFeedback(err instanceof ApiError ? err.message : 'Unable to open proof');
+      pushToast({
+        tone: 'error',
+        title: 'Unable to open proof',
+        message: err instanceof ApiError ? err.message : 'Please try again.',
+      });
     }
   }
 
   function handleSubmit(e: FormEvent) {
     e.preventDefault();
-    setFeedback(null);
-    updateMutation.mutate();
+    const qty = Math.floor(Number(requestedQty));
+    if (!Number.isFinite(qty) || qty < 0) {
+      pushToast({ tone: 'warning', message: 'Enter a whole number 0 or higher.' });
+      return;
+    }
+    updateMutation.mutate({ cat: itemType, qty });
   }
 
   const demands = shelterQuery.data?.demands ?? [];
@@ -93,51 +135,108 @@ export function DemandManagerPanel({
   const overAllocated = overAllocQuery.data?.overAllocatedDemands ?? [];
   const affected = overAllocQuery.data?.affectedPickups;
 
+  // Live preview warning before lowering requirement below committed stock
+  const selectedDemand = demands.find((d) => d.itemType === itemType);
+  const parsedQty = Math.floor(Number(requestedQty));
+  const committedForSelected = selectedDemand
+    ? selectedDemand.allocatedQty + selectedDemand.fulfilledQty
+    : 0;
+  const previewExcess =
+    Number.isFinite(parsedQty) && parsedQty >= 0 && committedForSelected > parsedQty
+      ? committedForSelected - parsedQty
+      : 0;
+
   return (
     <div className="stack-md">
-      <section className="card">
+      <section className="card stack-md">
         <div className="card-header">
           <div>
             <h2>Shelter Requirements — {shelterName}</h2>
             <p className="muted-text">
-              Lowering requested quantities below committed stock triggers over-allocation alerts
-              without silently releasing collected items.
+              Lowering requested quantities below committed stock alerts administrators without
+              silently releasing collected bundles.
             </p>
           </div>
         </div>
 
-        {demands.length === 0 ? (
-          <p className="muted-text">No requirements registered yet.</p>
+        {shelterQuery.isError ? (
+          <ErrorState
+            title="Unable to load shelter requirements"
+            message={shelterQuery.error instanceof Error ? shelterQuery.error.message : undefined}
+            onRetry={() => void shelterQuery.refetch()}
+          />
+        ) : shelterQuery.isLoading ? (
+          <SkeletonRows rows={3} />
+        ) : demands.length === 0 ? (
+          <EmptyState
+            icon={<Save size={26} />}
+            title="No requirements registered"
+            description="Add your shelter's item requirements below so hubs can be matched."
+          />
         ) : (
           <div className="table-wrap">
-            <table className="data-table">
+            <table className="data-table tabular-nums">
               <thead>
                 <tr>
-                  <th>Item</th>
-                  <th>Requested</th>
-                  <th>Allocated</th>
-                  <th>Fulfilled</th>
-                  <th>Remaining</th>
-                  <th>Over-Allocated</th>
-                  <th>Status</th>
+                  <th scope="col">Item</th>
+                  <th scope="col">Progress</th>
+                  <th scope="col">Requested</th>
+                  <th scope="col">Allocated</th>
+                  <th scope="col">Delivered</th>
+                  <th scope="col">Remaining</th>
+                  <th scope="col">Excess</th>
+                  <th scope="col">Status</th>
                 </tr>
               </thead>
               <tbody>
-                {demands.map((d) => (
-                  <tr key={d.itemType}>
-                    <td>
-                      <strong>{d.itemType}</strong>
-                    </td>
-                    <td>{d.requestedQty}</td>
-                    <td>{d.allocatedQty}</td>
-                    <td>{d.fulfilledQty}</td>
-                    <td>{d.remainingDemand}</td>
-                    <td>{d.overAllocatedQty}</td>
-                    <td>
-                      <StatusBadge status={d.status} />
-                    </td>
-                  </tr>
-                ))}
+                {demands.map((d) => {
+                  const committed = d.allocatedQty + d.fulfilledQty;
+                  // Client-side fallback guarantees columns are never blank even if API omits derived fields
+                  const remaining =
+                    d.remainingDemand ?? Math.max(0, d.requestedQty - committed);
+                  const excess =
+                    d.overAllocatedQty ?? Math.max(0, committed - d.requestedQty);
+                  const displayStatus =
+                    excess > 0
+                      ? 'OVER_ALLOCATED'
+                      : d.requestedQty > 0 && d.fulfilledQty === d.requestedQty
+                        ? 'FULFILLED'
+                        : d.requestedQty > 0 && committed === d.requestedQty
+                          ? 'ALLOCATED'
+                          : committed > 0
+                            ? 'PARTIAL'
+                            : d.status;
+                  const denom = Math.max(1, d.requestedQty);
+                  return (
+                    <tr key={d.itemType}>
+                      <td>
+                        <strong>{d.itemType}</strong>
+                      </td>
+                      <td>
+                        <div className="stacked-bar" style={{ minWidth: '86px' }}>
+                          <span
+                            className="seg-green"
+                            style={{ width: `${Math.min(100, (d.fulfilledQty / denom) * 100)}%` }}
+                          />
+                          <span
+                            className="seg-amber"
+                            style={{ width: `${Math.min(100, (d.allocatedQty / denom) * 100)}%` }}
+                          />
+                        </div>
+                      </td>
+                      <td>{d.requestedQty}</td>
+                      <td>{d.allocatedQty}</td>
+                      <td className="text-success">{d.fulfilledQty}</td>
+                      <td>{remaining}</td>
+                      <td>
+                        {excess > 0 ? <strong className="text-danger">{excess}</strong> : 0}
+                      </td>
+                      <td>
+                        <StatusBadge status={displayStatus} />
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -166,6 +265,7 @@ export function DemandManagerPanel({
                   type="number"
                   min={0}
                   max={100000}
+                  step={1}
                   required
                   value={requestedQty}
                   onChange={(e) => setRequestedQty(e.target.value)}
@@ -173,16 +273,26 @@ export function DemandManagerPanel({
               </label>
             </div>
 
+            {previewExcess > 0 && (
+              <div className="status-banner status-warning" role="alert">
+                <AlertTriangle size={16} aria-hidden="true" />
+                <span>
+                  Lowering <strong>{itemType}</strong> to <strong>{parsedQty}</strong> puts you{' '}
+                  <strong>{previewExcess} unit(s)</strong> over-allocated ({committedForSelected}{' '}
+                  already committed). Uncollected bundles will be flagged for admin reallocation.
+                </span>
+              </div>
+            )}
+
             <div className="form-actions">
               <button
                 type="submit"
-                className="primary-button"
+                className={previewExcess > 0 ? 'danger-solid-button' : 'primary-button'}
                 disabled={updateMutation.isPending}
               >
                 <Save size={15} aria-hidden="true" />
                 <span>{updateMutation.isPending ? 'Saving...' : 'Save Requirement'}</span>
               </button>
-              {feedback && <span className="feedback-text">{feedback}</span>}
             </div>
           </form>
         )}
@@ -195,29 +305,37 @@ export function DemandManagerPanel({
             <h3>Over-Allocation Detected</h3>
           </div>
           <p className="muted-text">
-            {affected.uncollected.length} uncollected bundle(s) can be cancelled or reassigned by an
-            administrator. {affected.collectedOrDelivered.length} collected/delivered bundle(s) are
-            preserved.
+            {affected.uncollected.length} uncollected bundle(s) can be split, cancelled, or
+            reassigned by an administrator. {affected.collectedOrDelivered.length}{' '}
+            collected/delivered bundle(s) remain safely preserved.
           </p>
         </section>
       )}
 
-      <section className="card">
-        <h3>Incoming Allocations & Delivery History</h3>
-        {pickups.length === 0 ? (
-          <p className="muted-text">No pickups assigned to this shelter yet.</p>
+      <section className="card stack-sm">
+        <div className="card-title-row">
+          <Truck size={18} aria-hidden="true" />
+          <h3>Incoming Allocations &amp; Delivery History</h3>
+        </div>
+        {shelterQuery.isLoading ? (
+          <SkeletonRows rows={3} />
+        ) : pickups.length === 0 ? (
+          <EmptyState
+            icon={<Truck size={26} />}
+            title="No incoming pickups yet"
+            description="Once an administrator approves a dispatch match, bundles appear here."
+          />
         ) : (
           <div className="table-wrap">
             <table className="data-table">
               <thead>
                 <tr>
-                  <th>Pickup ID</th>
-                  <th>Item</th>
-                  <th>Qty</th>
-                  <th>Status</th>
-                  <th>Volunteer</th>
-                  <th>Updated</th>
-                  <th>Receipt / Proof</th>
+                  <th scope="col">Pickup</th>
+                  <th scope="col">Bundle</th>
+                  <th scope="col">Status</th>
+                  <th scope="col">Volunteer</th>
+                  <th scope="col">Updated</th>
+                  <th scope="col">Receipt / Proof</th>
                 </tr>
               </thead>
               <tbody>
@@ -226,20 +344,36 @@ export function DemandManagerPanel({
                     <td>
                       <code>{p.pickupId.slice(0, 8)}</code>
                     </td>
-                    <td>{p.itemType}</td>
-                    <td>{p.quantity}</td>
+                    <td className="tabular-nums">
+                      <strong>
+                        {p.quantity} {p.itemType}
+                      </strong>
+                    </td>
                     <td>
                       <StatusBadge status={p.status} />
                     </td>
-                    <td>{p.volunteerId ?? 'Unassigned'}</td>
-                    <td>{new Date(p.updatedAt).toLocaleString()}</td>
+                    <td>
+                      {p.volunteerId ? (
+                        <code>{p.volunteerId.slice(0, 10)}…</code>
+                      ) : (
+                        <span className="muted-text">Unassigned</span>
+                      )}
+                    </td>
+                    <td className="tabular-nums">{new Date(p.updatedAt).toLocaleString()}</td>
                     <td>
                       <div className="inline-controls">
                         {p.evidence && (
                           <button
                             type="button"
                             className="refresh-button"
-                            onClick={() => void handleViewProof(p.pickupId)}
+                            onClick={() =>
+                              void handleViewProof(
+                                p.pickupId,
+                                p.evidence!.contentType,
+                                p.evidence!.sizeBytes,
+                                p.evidence!.note,
+                              )
+                            }
                           >
                             <Eye size={13} aria-hidden="true" />
                             <span>Proof</span>
@@ -269,6 +403,8 @@ export function DemandManagerPanel({
           </div>
         )}
       </section>
+
+      <ProofLightboxModal proof={proofView} onClose={() => setProofView(null)} />
     </div>
   );
 }

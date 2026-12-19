@@ -5,9 +5,10 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useRef,
   useState,
 } from 'react';
-import { getStoredToken, setStoredToken } from '../../services/apiClient';
+import { ApiError, getStoredToken, setStoredToken } from '../../services/apiClient';
 import type { AuthUser } from '../../types/domain';
 import {
   cognitoLoginRequest,
@@ -32,13 +33,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [token, setToken] = useState<string | null>(() => getStoredToken());
   const [user, setUser] = useState<AuthUser | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(() => Boolean(getStoredToken()));
+  const hydratedTokenRef = useRef<string | null>(null);
 
   useEffect(() => {
     let active = true;
 
     async function hydrateUser() {
       if (!token) {
+        hydratedTokenRef.current = null;
         setUser(null);
+        setIsLoading(false);
+        return;
+      }
+
+      if (hydratedTokenRef.current === token) {
         setIsLoading(false);
         return;
       }
@@ -47,13 +55,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       try {
         const res = await fetchCurrentUser();
         if (active) {
+          hydratedTokenRef.current = token;
           setUser(res.user);
         }
-      } catch {
+      } catch (err) {
         if (active) {
-          setStoredToken(null);
-          setToken(null);
-          setUser(null);
+          const isAuthFailure =
+            err instanceof ApiError && (err.status === 401 || err.status === 403);
+          if (isAuthFailure || !getStoredToken()) {
+            hydratedTokenRef.current = null;
+            setStoredToken(null);
+            setToken(null);
+            setUser(null);
+          }
         }
       } finally {
         if (active) {
@@ -71,10 +85,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const loginWithDevAccount = useCallback(
     async (payload: DevLoginPayload): Promise<AuthUser> => {
       const response = await devLoginRequest(payload);
+      queryClient.clear();
+      hydratedTokenRef.current = response.token;
       setStoredToken(response.token);
       setToken(response.token);
       setUser(response.user);
-      await queryClient.invalidateQueries();
+      setIsLoading(false);
       return response.user;
     },
     [queryClient],
@@ -83,16 +99,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const loginWithCognito = useCallback(
     async (email: string, password: string): Promise<AuthUser> => {
       const response = await cognitoLoginRequest(email, password);
+      queryClient.clear();
+      hydratedTokenRef.current = response.token;
       setStoredToken(response.token);
       setToken(response.token);
       setUser(response.user);
-      await queryClient.invalidateQueries();
+      setIsLoading(false);
       return response.user;
     },
     [queryClient],
   );
 
   const logout = useCallback(() => {
+    hydratedTokenRef.current = null;
     setStoredToken(null);
     setToken(null);
     setUser(null);
@@ -119,7 +138,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 export function useAuth(): AuthContextValue {
   const ctx = useContext(AuthContext);
   if (!ctx) {
-    throw new Error('useAuth must be used inside AuthProvider');
+    throw new Error('useAuth must be used within AuthProvider');
   }
   return ctx;
 }

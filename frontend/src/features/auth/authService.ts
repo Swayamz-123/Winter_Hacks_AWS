@@ -77,13 +77,17 @@ export async function cognitoLoginRequest(
 
   const idToken = cognitoBody.AuthenticationResult.IdToken;
   setStoredToken(idToken);
-  const me = await fetchCurrentUser();
-
-  return {
-    token: idToken,
-    tokenType: 'Bearer',
-    user: me.user,
-  };
+  try {
+    const me = await fetchCurrentUser();
+    return {
+      token: idToken,
+      tokenType: 'Bearer',
+      user: me.user,
+    };
+  } catch (err) {
+    setStoredToken(null);
+    throw err;
+  }
 }
 
 export function fetchCurrentUser(): Promise<{ user: AuthUser }> {
