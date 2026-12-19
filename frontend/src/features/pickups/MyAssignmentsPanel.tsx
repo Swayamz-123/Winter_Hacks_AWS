@@ -1,7 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CheckCircle2, Eye, PackageCheck, Truck, Upload } from 'lucide-react';
-import { useState, type ChangeEvent } from 'react';
+import { useRef, useState, type ChangeEvent } from 'react';
+import { EmptyState, ErrorState, SkeletonRows } from '../../components/FeedbackStates';
+import { ProofLightboxModal, type ProofLightboxState } from '../../components/ProofLightboxModal';
 import { StatusBadge } from '../../components/StatusBadge';
+import { useToast } from '../../components/ToastContext';
 import { ApiError } from '../../services/apiClient';
 import { queryKeys } from '../../utils/queryKeys';
 import {
@@ -17,58 +20,106 @@ import {
 
 const ALLOWED_MIME_SET = new Set(['image/jpeg', 'image/png', 'image/webp', 'application/pdf']);
 const MAX_BYTES = 5 * 1024 * 1024;
+const LIFECYCLE_STEPS = ['OPEN', 'CLAIMED', 'COLLECTED', 'DELIVERED'] as const;
+
+function LifecycleStepper({ status }: { status: string }) {
+  if (status === 'CANCELLED') {
+    return <StatusBadge status="CANCELLED" />;
+  }
+  const idx = LIFECYCLE_STEPS.indexOf(status as (typeof LIFECYCLE_STEPS)[number]);
+  return (
+    <div className="stepper" aria-label={`Status: ${status}`}>
+      {LIFECYCLE_STEPS.map((step, i) => (
+        <div
+          key={step}
+          className={`stepper-dot ${i < idx ? 'stepper-done' : i === idx ? 'stepper-active' : ''}`}
+          title={step}
+        >
+          <span className="stepper-circle" />
+          <span className="stepper-label">{step.slice(0, 4)}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
 
 export function MyAssignmentsPanel() {
   const queryClient = useQueryClient();
-  const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+  const { pushToast } = useToast();
   const [uploadingPickupId, setUploadingPickupId] = useState<string | null>(null);
+  const [busyPickupId, setBusyPickupId] = useState<string | null>(null);
+  const [proofView, setProofView] = useState<ProofLightboxState | null>(null);
+  const fileInputsRef = useRef<Record<string, HTMLInputElement | null>>({});
 
   const assignmentsQuery = useQuery({
     queryKey: queryKeys.myAssignments,
     queryFn: listMyAssignments,
-    refetchInterval: 12_000,
+    refetchInterval: 15_000,
   });
 
   const evidenceStatusQuery = useQuery({
     queryKey: ['pickups', 'evidence', 'status'],
     queryFn: getEvidenceStatus,
+    staleTime: Infinity,
   });
 
   const collectMutation = useMutation({
-    mutationFn: (pickupId: string) => collectPickup(pickupId),
+    mutationFn: (pickupId: string) => {
+      setBusyPickupId(pickupId);
+      return collectPickup(pickupId);
+    },
     onSuccess: async (res) => {
-      setFeedback({
-        type: 'ok',
-        text: `Collected pickup ${res.pickup.pickupId.slice(0, 8)} (now in transit).`,
+      pushToast({
+        tone: 'success',
+        title: 'Collection Confirmed',
+        message: `Bundle ${res.pickup.pickupId.slice(0, 8)} moved from reserved to in-transit.`,
       });
-      await queryClient.invalidateQueries({ queryKey: ['pickups'] });
-      await queryClient.invalidateQueries({ queryKey: ['inventory'] });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['pickups'] }),
+        queryClient.invalidateQueries({ queryKey: ['inventory'] }),
+        queryClient.invalidateQueries({ queryKey: ['shelters'] }),
+        queryClient.invalidateQueries({ queryKey: ['operations', 'analytics'] }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.notifications }),
+      ]);
     },
     onError: (err) => {
-      setFeedback({
-        type: 'err',
-        text: err instanceof ApiError ? err.message : 'Collection confirmation failed',
+      pushToast({
+        tone: 'error',
+        title: 'Collection failed',
+        message: err instanceof ApiError ? err.message : 'Unable to confirm collection.',
       });
     },
+    onSettled: () => setBusyPickupId(null),
   });
 
   const deliverMutation = useMutation({
-    mutationFn: (pickupId: string) => deliverPickup(pickupId),
+    mutationFn: (pickupId: string) => {
+      setBusyPickupId(pickupId);
+      return deliverPickup(pickupId);
+    },
     onSuccess: async (res) => {
-      setFeedback({
-        type: 'ok',
-        text: `Delivered pickup ${res.pickup.pickupId.slice(0, 8)}.`,
+      pushToast({
+        tone: 'success',
+        title: 'Delivery Completed!',
+        message: `Delivered ${res.pickup.quantity} ${res.pickup.itemType} safely.`,
       });
-      await queryClient.invalidateQueries({ queryKey: ['pickups'] });
-      await queryClient.invalidateQueries({ queryKey: ['inventory'] });
-      await queryClient.invalidateQueries({ queryKey: ['demands'] });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['pickups'] }),
+        queryClient.invalidateQueries({ queryKey: ['inventory'] }),
+        queryClient.invalidateQueries({ queryKey: ['demands'] }),
+        queryClient.invalidateQueries({ queryKey: ['shelters'] }),
+        queryClient.invalidateQueries({ queryKey: ['operations', 'analytics'] }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.notifications }),
+      ]);
     },
     onError: (err) => {
-      setFeedback({
-        type: 'err',
-        text: err instanceof ApiError ? err.message : 'Delivery confirmation failed',
+      pushToast({
+        tone: 'error',
+        title: 'Delivery failed',
+        message: err instanceof ApiError ? err.message : 'Unable to confirm delivery.',
       });
     },
+    onSettled: () => setBusyPickupId(null),
   });
 
   async function handleFileUpload(pickupId: string, e: ChangeEvent<HTMLInputElement>) {
@@ -77,18 +128,17 @@ export function MyAssignmentsPanel() {
     if (!file) return;
 
     if (!ALLOWED_MIME_SET.has(file.type)) {
-      setFeedback({
-        type: 'err',
-        text: 'Unsupported file type. Upload JPEG, PNG, WebP, or PDF only.',
+      pushToast({
+        tone: 'error',
+        message: 'Unsupported file type. Upload JPEG, PNG, WebP, or PDF only.',
       });
       return;
     }
     if (file.size <= 0 || file.size > MAX_BYTES) {
-      setFeedback({ type: 'err', text: 'File size must be between 1 byte and 5 MB.' });
+      pushToast({ tone: 'error', message: 'File size must be between 1 byte and 5 MB.' });
       return;
     }
 
-    setFeedback(null);
     setUploadingPickupId(pickupId);
     try {
       const presigned = await createEvidenceUploadUrl(pickupId, {
@@ -102,29 +152,40 @@ export function MyAssignmentsPanel() {
         contentType: file.type,
         sizeBytes: file.size,
       });
-      setFeedback({
-        type: 'ok',
-        text: `Uploaded delivery proof (${file.name}) for pickup ${pickupId.slice(0, 8)}.`,
+      pushToast({
+        tone: 'success',
+        title: 'Proof Uploaded',
+        message: `Stored "${file.name}" privately in Amazon S3.`,
       });
       await queryClient.invalidateQueries({ queryKey: ['pickups'] });
     } catch (err) {
-      setFeedback({
-        type: 'err',
-        text: err instanceof Error ? err.message : 'Proof upload failed; you can still confirm delivery.',
+      pushToast({
+        tone: 'error',
+        title: 'Upload failed',
+        message:
+          err instanceof Error
+            ? err.message
+            : 'Proof upload failed; you can still confirm delivery.',
       });
     } finally {
       setUploadingPickupId(null);
     }
   }
 
-  async function handleViewProof(pickupId: string) {
+  async function handleViewProof(
+    pickupId: string,
+    contentType: string,
+    sizeBytes?: number,
+    note?: string,
+  ) {
     try {
       const res = await getEvidenceViewUrl(pickupId);
-      window.open(res.viewUrl, '_blank', 'noopener,noreferrer');
+      setProofView({ pickupId, viewUrl: res.viewUrl, contentType, sizeBytes, note });
     } catch (err) {
-      setFeedback({
-        type: 'err',
-        text: err instanceof Error ? err.message : 'Unable to open proof of delivery',
+      pushToast({
+        tone: 'error',
+        title: 'Unable to open proof',
+        message: err instanceof Error ? err.message : 'Please try again.',
       });
     }
   }
@@ -133,142 +194,151 @@ export function MyAssignmentsPanel() {
   const s3Enabled = evidenceStatusQuery.data?.enabled ?? false;
 
   return (
-    <section className="card">
+    <section className="card stack-md">
       <div className="card-header">
         <div className="card-title-row">
           <Truck size={18} aria-hidden="true" />
           <h2>My Assigned Pickups</h2>
         </div>
-        <span className="muted-text">
-          {s3Enabled ? 'Photo proof upload ready' : 'Photo proof optional'}
+        <span className={`status-badge ${s3Enabled ? 'badge-purple' : 'badge-gray'}`}>
+          {s3Enabled ? 'S3 Proof Upload Ready' : 'Proof Optional (Local Mode)'}
         </span>
       </div>
 
-      {feedback && (
-        <div
-          className={`status-banner ${feedback.type === 'ok' ? 'status-ok' : 'status-error'}`}
-          role="status"
-        >
-          <span>{feedback.text}</span>
-        </div>
-      )}
-
-      {assignmentsQuery.isLoading ? (
-        <p className="status-text">Loading assignments...</p>
+      {assignmentsQuery.isError ? (
+        <ErrorState
+          title="Unable to load your assignments"
+          message={assignmentsQuery.error instanceof Error ? assignmentsQuery.error.message : undefined}
+          onRetry={() => void assignmentsQuery.refetch()}
+        />
+      ) : assignmentsQuery.isLoading ? (
+        <SkeletonRows rows={3} />
       ) : assignments.length === 0 ? (
-        <p className="muted-text">You have not claimed any pickups yet.</p>
+        <EmptyState
+          icon={<Truck size={26} />}
+          title="No claimed runs yet"
+          description="Select an open route on the map above and click Claim to start delivering warmth."
+        />
       ) : (
         <div className="table-wrap">
           <table className="data-table">
             <thead>
               <tr>
-                <th>Pickup</th>
-                <th>Route (Center → Shelter)</th>
-                <th>Item &amp; Qty</th>
-                <th>Distance</th>
-                <th>Status</th>
-                <th>Proof</th>
-                <th>Action</th>
+                <th scope="col">Route (Hub → Shelter)</th>
+                <th scope="col">Bundle</th>
+                <th scope="col">Progress</th>
+                <th scope="col">Proof (S3)</th>
+                <th scope="col">Next Step</th>
               </tr>
             </thead>
             <tbody>
-              {assignments.map((p) => (
-                <tr key={p.pickupId}>
-                  <td>
-                    <code>{p.pickupId.slice(0, 8)}</code>
-                  </td>
-                  <td>
-                    <div>
-                      <strong>{p.center?.name ?? p.centerId.slice(0, 8)}</strong> →{' '}
-                      <strong>{p.shelter?.name ?? p.shelterId.slice(0, 8)}</strong>
-                    </div>
-                    {(p.center?.address || p.shelter?.address) && (
-                      <div className="muted-text">
-                        {p.center?.address ?? ''} → {p.shelter?.address ?? ''}
+              {assignments.map((p) => {
+                const rowBusy =
+                  busyPickupId === p.pickupId &&
+                  (collectMutation.isPending || deliverMutation.isPending);
+                return (
+                  <tr key={p.pickupId}>
+                    <td>
+                      <div>
+                        <strong>{p.center?.name ?? p.centerId.slice(0, 8)}</strong> →{' '}
+                        <strong>{p.shelter?.name ?? p.shelterId.slice(0, 8)}</strong>
                       </div>
-                    )}
-                  </td>
-                  <td>
-                    <strong>
-                      {p.quantity} {p.itemType}
-                    </strong>
-                  </td>
-                  <td>{p.distanceKm} km</td>
-                  <td>
-                    <StatusBadge status={p.status} />
-                  </td>
-                  <td>
-                    {p.evidence ? (
-                      <button
-                        type="button"
-                        className="refresh-button"
-                        onClick={() => void handleViewProof(p.pickupId)}
-                      >
-                        <Eye size={13} aria-hidden="true" />
-                        <span>View Proof</span>
-                      </button>
-                    ) : p.status === 'COLLECTED' && s3Enabled ? (
-                      <label className="refresh-button" style={{ cursor: 'pointer' }}>
-                        <Upload size={13} aria-hidden="true" />
-                        <span>
-                          {uploadingPickupId === p.pickupId ? 'Uploading...' : 'Attach Proof'}
+                      <div className="muted-text tabular-nums">
+                        {p.distanceKm} km · <code>{p.pickupId.slice(0, 8)}</code>
+                      </div>
+                    </td>
+                    <td className="tabular-nums">
+                      <strong>
+                        {p.quantity} {p.itemType}
+                      </strong>
+                    </td>
+                    <td>
+                      <LifecycleStepper status={p.status} />
+                    </td>
+                    <td>
+                      {p.evidence ? (
+                        <button
+                          type="button"
+                          className="refresh-button"
+                          onClick={() =>
+                            void handleViewProof(
+                              p.pickupId,
+                              p.evidence!.contentType,
+                              p.evidence!.sizeBytes,
+                              p.evidence!.note,
+                            )
+                          }
+                        >
+                          <Eye size={13} aria-hidden="true" />
+                          <span>View Proof</span>
+                        </button>
+                      ) : p.status === 'COLLECTED' && s3Enabled ? (
+                        <>
+                          <input
+                            ref={(el) => {
+                              fileInputsRef.current[p.pickupId] = el;
+                            }}
+                            type="file"
+                            className="sr-only"
+                            accept="image/jpeg,image/png,image/webp,application/pdf"
+                            disabled={uploadingPickupId === p.pickupId}
+                            onChange={(e) => void handleFileUpload(p.pickupId, e)}
+                          />
+                          <button
+                            type="button"
+                            className="refresh-button"
+                            disabled={uploadingPickupId === p.pickupId}
+                            onClick={() => fileInputsRef.current[p.pickupId]?.click()}
+                          >
+                            <Upload size={13} aria-hidden="true" />
+                            <span>
+                              {uploadingPickupId === p.pickupId ? 'Uploading...' : 'Attach Proof'}
+                            </span>
+                          </button>
+                        </>
+                      ) : (
+                        <span className="muted-text">—</span>
+                      )}
+                    </td>
+                    <td>
+                      {p.status === 'CLAIMED' && (
+                        <button
+                          type="button"
+                          className="primary-button"
+                          disabled={collectMutation.isPending || deliverMutation.isPending}
+                          onClick={() => collectMutation.mutate(p.pickupId)}
+                        >
+                          <PackageCheck size={14} aria-hidden="true" />
+                          <span>{rowBusy ? 'Saving...' : 'Confirm Collection'}</span>
+                        </button>
+                      )}
+                      {p.status === 'COLLECTED' && (
+                        <button
+                          type="button"
+                          className="secondary-button"
+                          disabled={collectMutation.isPending || deliverMutation.isPending}
+                          onClick={() => deliverMutation.mutate(p.pickupId)}
+                        >
+                          <CheckCircle2 size={14} aria-hidden="true" />
+                          <span>{rowBusy ? 'Saving...' : 'Confirm Delivery'}</span>
+                        </button>
+                      )}
+                      {p.status === 'DELIVERED' && (
+                        <span className="status-badge badge-green">
+                          {p.deliveryConfirmedBy ? 'Verified by Shelter' : 'Delivered'}
                         </span>
-                        <input
-                          type="file"
-                          accept="image/jpeg,image/png,image/webp,application/pdf"
-                          style={{ display: 'none' }}
-                          disabled={uploadingPickupId === p.pickupId}
-                          onChange={(e) => void handleFileUpload(p.pickupId, e)}
-                        />
-                      </label>
-                    ) : (
-                      <span className="muted-text">None</span>
-                    )}
-                  </td>
-                  <td>
-                    {p.status === 'CLAIMED' && (
-                      <button
-                        type="button"
-                        className="primary-button"
-                        disabled={collectMutation.isPending}
-                        onClick={() => {
-                          setFeedback(null);
-                          collectMutation.mutate(p.pickupId);
-                        }}
-                      >
-                        <PackageCheck size={14} aria-hidden="true" />
-                        <span>Confirm Collection</span>
-                      </button>
-                    )}
-                    {p.status === 'COLLECTED' && (
-                      <button
-                        type="button"
-                        className="primary-button"
-                        disabled={deliverMutation.isPending}
-                        onClick={() => {
-                          setFeedback(null);
-                          deliverMutation.mutate(p.pickupId);
-                        }}
-                      >
-                        <CheckCircle2 size={14} aria-hidden="true" />
-                        <span>Confirm Delivery</span>
-                      </button>
-                    )}
-                    {p.status === 'DELIVERED' && (
-                      <span className="muted-text">
-                        {p.deliveryConfirmedBy ? 'Verified by Shelter' : 'Delivered'}
-                      </span>
-                    )}
-                    {p.status === 'CANCELLED' && (
-                      <span className="muted-text">Cancelled</span>
-                    )}
-                  </td>
-                </tr>
-              ))}
+                      )}
+                      {p.status === 'CANCELLED' && <StatusBadge status="CANCELLED" />}
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
       )}
+
+      <ProofLightboxModal proof={proofView} onClose={() => setProofView(null)} />
     </section>
   );
 }

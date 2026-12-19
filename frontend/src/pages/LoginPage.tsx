@@ -1,6 +1,6 @@
-import { CheckCircle2, KeyRound, Lock, Mail } from 'lucide-react';
+import { CheckCircle2, Eye, EyeOff, KeyRound, Lock, Mail, ShieldCheck } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import blanketRunLogo from '../assests/blanket_run.png';
 import { WinterIllustration } from '../components/WinterIllustration';
 import { useAuth } from '../features/auth/AuthContext';
@@ -13,36 +13,53 @@ const QUICK_ACCOUNTS: Array<{
   subtitle: string;
   userId: string;
   role: UserRole;
+  accent: string;
 }> = [
-  { title: 'Administrator', subtitle: 'Operations & allocations', userId: 'admin-1', role: 'ADMIN' },
+  {
+    title: 'Administrator',
+    subtitle: 'Command center & allocations',
+    userId: 'admin-1',
+    role: 'ADMIN',
+    accent: 'quick-role-amber',
+  },
   {
     title: 'Center Manager',
     subtitle: 'Donations & center stock',
     userId: 'mgr-1',
     role: 'CENTER_MANAGER',
+    accent: 'quick-role-teal',
   },
   {
     title: 'Shelter Coordinator',
     subtitle: 'Demand & delivery receipts',
     userId: 'coord-1',
     role: 'SHELTER_COORDINATOR',
+    accent: 'quick-role-indigo',
   },
   {
     title: 'Volunteer Driver',
     subtitle: 'Map pickups & deliveries',
     userId: 'vol-1',
     role: 'VOLUNTEER',
+    accent: 'quick-role-green',
   },
 ];
 
 export function LoginPage() {
   const { loginWithDevAccount, loginWithCognito } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
+  const fromPath =
+    (location.state as { from?: string } | null)?.from &&
+    (location.state as { from?: string }).from !== '/login'
+      ? ((location.state as { from?: string }).from ?? '/dashboard')
+      : '/dashboard';
 
   const [userId, setUserId] = useState('admin-1');
   const [role, setRole] = useState<UserRole>('ADMIN');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -55,7 +72,7 @@ export function LoginPage() {
         role: targetRole,
         email: `${targetUserId}@blanketrun.local`,
       });
-      navigate('/dashboard');
+      navigate(fromPath, { replace: true });
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Sign-in failed');
     } finally {
@@ -69,7 +86,7 @@ export function LoginPage() {
     setIsSubmitting(true);
     try {
       await loginWithCognito(email.trim(), password);
-      navigate('/dashboard');
+      navigate(fromPath, { replace: true });
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Invalid email or password');
     } finally {
@@ -88,31 +105,27 @@ export function LoginPage() {
         <aside className="auth-brand-pane">
           <div className="stack-md">
             <div className="auth-logo-card">
-              <img
-                src={blanketRunLogo}
-                alt="Blanket Run"
-                className="auth-logo-img"
-              />
+              <img src={blanketRunLogo} alt="Blanket Run" className="auth-logo-img" />
             </div>
             <div>
               <h2>Coordinated Winter Relief</h2>
               <p>
-                Connecting community collection hubs, shelter coordinators, and volunteer drivers
-                with real-time route visibility.
+                Connecting collection hubs, shelter coordinators, and volunteer drivers with
+                real-time route visibility and verified deliveries.
               </p>
             </div>
             <ul className="auth-role-highlights">
               <li>
                 <CheckCircle2 size={15} aria-hidden="true" />
-                <span>Role-tailored workspaces for every team member</span>
+                <span>Dedicated workspaces for all 4 relief roles</span>
               </li>
               <li>
                 <CheckCircle2 size={15} aria-hidden="true" />
-                <span>Live map-based pickup discovery and delivery confirmation</span>
+                <span>Interactive Leaflet map &amp; conflict-free route claiming</span>
               </li>
               <li>
                 <CheckCircle2 size={15} aria-hidden="true" />
-                <span>Automatic demand balancing and delivery alerts</span>
+                <span>Live DynamoDB Stream alerts &amp; S3 delivery proof</span>
               </li>
             </ul>
           </div>
@@ -127,67 +140,87 @@ export function LoginPage() {
               <h1>Sign In</h1>
             </div>
             <span className="env-badge">
-              {AUTH_MODE === 'cognito' ? 'Team Account' : 'Demo Workspace'}
+              <ShieldCheck size={12} aria-hidden="true" />
+              {AUTH_MODE === 'cognito' ? 'Amazon Cognito' : 'Local Demo'}
             </span>
           </div>
 
           {AUTH_MODE === 'cognito' ? (
             <form onSubmit={handleCognitoSubmit} className="stack-md">
               <p className="muted-text">
-                Enter your Blanket Run team credentials to access your role workspace.
+                Enter your Blanket Run team credentials to open your role workspace. Your role is
+                verified securely from your Cognito token.
               </p>
               <label className="field">
-                <span>
+                <span className="field-label-row">
                   <Mail size={13} aria-hidden="true" /> Email Address
                 </span>
                 <input
                   type="email"
                   required
                   autoComplete="email"
-                  placeholder="you@blanketrun.org"
+                  placeholder="you@blanketrun.local"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                 />
               </label>
               <label className="field">
-                <span>
+                <span className="field-label-row">
                   <Lock size={13} aria-hidden="true" /> Password
                 </span>
-                <input
-                  type="password"
-                  required
-                  autoComplete="current-password"
-                  placeholder="Enter your password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                />
+                <div className="password-input-wrap">
+                  <input
+                    type={showPassword ? 'text' : 'password'}
+                    required
+                    autoComplete="current-password"
+                    placeholder="Enter your password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                  />
+                  <button
+                    type="button"
+                    className="password-toggle-btn"
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    onClick={() => setShowPassword((prev) => !prev)}
+                  >
+                    {showPassword ? (
+                      <EyeOff size={16} aria-hidden="true" />
+                    ) : (
+                      <Eye size={16} aria-hidden="true" />
+                    )}
+                  </button>
+                </div>
               </label>
               {error && (
                 <div className="status-banner status-error" role="alert">
                   <span>{error}</span>
                 </div>
               )}
-              <button type="submit" className="primary-button" disabled={isSubmitting}>
+              <button
+                type="submit"
+                className="primary-button button-lg"
+                disabled={isSubmitting}
+              >
                 {isSubmitting ? 'Signing in...' : 'Sign In to Workspace'}
               </button>
             </form>
           ) : (
             <div className="stack-md">
               <p className="muted-text">
-                Choose a role workspace for quick local access, or sign in with a custom user ID.
+                Select a role workspace for quick local testing, or enter a custom account below.
               </p>
 
               <div className="quick-login-grid">
-                {QUICK_ACCOUNTS.map((acc) => (
+                {QUICK_ACCOUNTS.map((acct) => (
                   <button
-                    key={acc.userId}
+                    key={acct.userId}
                     type="button"
-                    className="quick-role-btn"
+                    className={`quick-role-btn ${acct.accent}`}
                     disabled={isSubmitting}
-                    onClick={() => void signInDev(acc.userId, acc.role)}
+                    onClick={() => void signInDev(acct.userId, acct.role)}
                   >
-                    <span className="quick-role-title">{acc.title}</span>
-                    <span className="quick-role-sub">{acc.subtitle}</span>
+                    <span className="quick-role-title">{acct.title}</span>
+                    <span className="quick-role-sub">{acct.subtitle}</span>
                   </button>
                 ))}
               </div>
@@ -197,12 +230,12 @@ export function LoginPage() {
                   <label className="field">
                     <span>User ID</span>
                     <input
+                      type="text"
                       required
                       value={userId}
                       onChange={(e) => setUserId(e.target.value)}
                     />
                   </label>
-
                   <label className="field">
                     <span>Role</span>
                     <select
@@ -217,15 +250,13 @@ export function LoginPage() {
                     </select>
                   </label>
                 </div>
-
                 {error && (
                   <div className="status-banner status-error" role="alert">
                     <span>{error}</span>
                   </div>
                 )}
-
                 <button type="submit" className="secondary-button" disabled={isSubmitting}>
-                  {isSubmitting ? 'Signing in...' : 'Continue with Custom ID'}
+                  {isSubmitting ? 'Signing in...' : 'Sign In with Custom ID'}
                 </button>
               </form>
             </div>

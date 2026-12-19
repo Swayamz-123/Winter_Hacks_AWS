@@ -23,7 +23,7 @@ export function fetchAllocationSuggestions(
   region = 'default',
   itemType?: ItemType,
 ): Promise<{ suggestions: AllocationSuggestion[] }> {
-  const params = new URLSearchParams({ region });
+  const params = new URLSearchParams({ region: region.trim() || 'default' });
   if (itemType) {
     params.set('itemType', itemType);
   }
@@ -46,7 +46,7 @@ export function fetchReallocationRecommendations(
   region = 'default',
   itemType?: ItemType,
 ): Promise<{ recommendations: ReallocationRecommendation[] }> {
-  const params = new URLSearchParams({ region });
+  const params = new URLSearchParams({ region: region.trim() || 'default' });
   if (itemType) {
     params.set('itemType', itemType);
   }

@@ -1,20 +1,20 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowRightLeft, RefreshCw, Sparkles } from 'lucide-react';
 import { useState } from 'react';
+import { ConfirmModal } from '../../components/ConfirmModal';
+import { EmptyState, ErrorState, SkeletonRows } from '../../components/FeedbackStates';
 import { StatusBadge } from '../../components/StatusBadge';
+import { useToast } from '../../components/ToastContext';
 import { ApiError } from '../../services/apiClient';
 import { ITEM_TYPES, type ItemType, type ReallocationRecommendation } from '../../types/domain';
 import { queryKeys } from '../../utils/queryKeys';
-import {
-  approveReallocation,
-  fetchReallocationRecommendations,
-} from './allocationService';
+import { approveReallocation, fetchReallocationRecommendations } from './allocationService';
 
 export function ReallocationRecommendationsPanel({ region = 'default' }: { region?: string }) {
   const queryClient = useQueryClient();
+  const { pushToast } = useToast();
   const [itemFilter, setItemFilter] = useState<ItemType | ''>('');
   const [pendingConfirm, setPendingConfirm] = useState<ReallocationRecommendation | null>(null);
-  const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
   const recsQuery = useQuery({
     queryKey: queryKeys.reallocationRecommendations(region, itemFilter || undefined),
@@ -30,21 +30,27 @@ export function ReallocationRecommendationsPanel({ region = 'default' }: { regio
       }),
     onSuccess: async (res, rec) => {
       setPendingConfirm(null);
-      setFeedback({
-        type: 'ok',
-        text: `Approved ${res.mode === 'SPLIT_OPEN_PICKUP' ? 'partial split' : 'full'} reallocation of ${res.reallocatedQty} ${rec.itemType} from ${rec.sourceShelterName} to ${rec.targetShelterName}.`,
+      pushToast({
+        tone: 'success',
+        title: 'Reallocation Executed',
+        message: `${res.mode === 'SPLIT_OPEN_PICKUP' ? 'Split' : 'Moved'} ${res.reallocatedQty} ${rec.itemType} from ${rec.sourceShelterName} to ${rec.targetShelterName}.`,
       });
-      await queryClient.invalidateQueries({ queryKey: ['allocations'] });
-      await queryClient.invalidateQueries({ queryKey: ['over-allocations'] });
-      await queryClient.invalidateQueries({ queryKey: ['shelters'] });
-      await queryClient.invalidateQueries({ queryKey: ['pickups'] });
-      await queryClient.invalidateQueries({ queryKey: queryKeys.audits });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['allocations'] }),
+        queryClient.invalidateQueries({ queryKey: ['over-allocations'] }),
+        queryClient.invalidateQueries({ queryKey: ['shelters'] }),
+        queryClient.invalidateQueries({ queryKey: ['pickups'] }),
+        queryClient.invalidateQueries({ queryKey: ['operations', 'analytics'] }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.notifications }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.audits }),
+      ]);
     },
     onError: (err) => {
       setPendingConfirm(null);
-      setFeedback({
-        type: 'err',
-        text: err instanceof ApiError ? err.message : 'Reallocation approval failed',
+      pushToast({
+        tone: 'error',
+        title: 'Reallocation failed',
+        message: err instanceof ApiError ? err.message : 'Unable to execute reallocation.',
       });
     },
   });
@@ -89,71 +95,35 @@ export function ReallocationRecommendationsPanel({ region = 'default' }: { regio
       </div>
 
       <p className="muted-text">
-        Identifies excess uncollected allocations (OPEN or CLAIMED only) and ranks safe
+        Flags excess uncollected bundles (OPEN or CLAIMED only) and ranks safe atomic
         redistributions to shelters with unmet demand. Collected/delivered stock is never touched.
       </p>
 
-      {feedback && (
-        <div
-          className={`status-banner ${feedback.type === 'ok' ? 'status-ok' : 'status-error'}`}
-          role="status"
-        >
-          <span>{feedback.text}</span>
-        </div>
-      )}
-
-      {pendingConfirm && (
-        <div className="card alert-card" role="dialog" aria-label="Confirm Reallocation">
-          <p>
-            <strong>Confirm Admin Reallocation:</strong> Move{' '}
-            <strong>
-              {pendingConfirm.suggestedQty} {pendingConfirm.itemType}
-            </strong>{' '}
-            from <strong>{pendingConfirm.sourceShelterName}</strong> to{' '}
-            <strong>{pendingConfirm.targetShelterName}</strong> (
-            {pendingConfirm.mode === 'SPLIT_OPEN_PICKUP'
-              ? 'splits OPEN bundle atomically'
-              : 'full pickup reassignment'}
-            )?
-          </p>
-          <div className="inline-controls">
-            <button
-              type="button"
-              className="primary-button"
-              disabled={approveMutation.isPending}
-              onClick={() => approveMutation.mutate(pendingConfirm)}
-            >
-              {approveMutation.isPending ? 'Executing...' : 'Confirm & Execute'}
-            </button>
-            <button
-              type="button"
-              className="refresh-button"
-              disabled={approveMutation.isPending}
-              onClick={() => setPendingConfirm(null)}
-            >
-              Cancel
-            </button>
-          </div>
-        </div>
-      )}
-
-      {recsQuery.isLoading ? (
-        <p className="status-text">Analyzing excess allocations...</p>
+      {recsQuery.isError ? (
+        <ErrorState
+          title="Unable to load reallocation recommendations"
+          message={recsQuery.error instanceof Error ? recsQuery.error.message : undefined}
+          onRetry={() => void recsQuery.refetch()}
+        />
+      ) : recsQuery.isLoading ? (
+        <SkeletonRows rows={2} />
       ) : recommendations.length === 0 ? (
-        <p className="muted-text">
-          No eligible excess allocations require redistribution in region {region}.
-        </p>
+        <EmptyState
+          icon={<Sparkles size={26} />}
+          title="No excess allocations detected"
+          description={`All shelters in region "${region}" are balanced—no uncollected bundles need redistribution.`}
+        />
       ) : (
         <div className="table-wrap">
           <table className="data-table">
             <thead>
               <tr>
-                <th>From → To Shelter</th>
-                <th>Item &amp; Qty</th>
-                <th>Pickup State</th>
-                <th>Impact / Feasibility</th>
-                <th>Explanation</th>
-                <th>Admin Approval</th>
+                <th scope="col">From → To Shelter</th>
+                <th scope="col">Bundle</th>
+                <th scope="col">State</th>
+                <th scope="col">Impact Score</th>
+                <th scope="col">Explanation</th>
+                <th scope="col">Approval</th>
               </tr>
             </thead>
             <tbody>
@@ -162,31 +132,40 @@ export function ReallocationRecommendationsPanel({ region = 'default' }: { regio
                   <td>
                     <div>
                       <strong>{rec.sourceShelterName}</strong> →{' '}
-                      <strong>{rec.targetShelterName}</strong> (P{rec.targetShelterPriority})
+                      <strong>{rec.targetShelterName}</strong>{' '}
+                      <span className="muted-text">(P{rec.targetShelterPriority})</span>
                     </div>
                     <div className="muted-text">
-                      From {rec.centerName} ({rec.distanceKm} km)
+                      Hub: {rec.centerName} · {rec.distanceKm} km
                     </div>
                   </td>
                   <td>
-                    <strong>
+                    <strong className="tabular-nums">
                       {rec.suggestedQty} {rec.itemType}
                     </strong>
                     <div className="muted-text">
-                      {rec.mode === 'SPLIT_OPEN_PICKUP' ? 'Atomic split' : 'Full bundle'}
+                      {rec.mode === 'SPLIT_OPEN_PICKUP' ? 'Atomic split' : 'Full reassignment'}
                     </div>
                   </td>
                   <td>
                     <StatusBadge status={rec.pickupStatus} />
                   </td>
                   <td>
-                    <strong>{rec.impactScore}</strong>/100
-                    <div>
-                      <span
-                        className={`status-badge ${rec.feasibility === 'HIGH' ? 'badge-green' : 'badge-amber'}`}
-                      >
-                        {rec.feasibility}
-                      </span>
+                    <div className="score-stack">
+                      <div className="bar-label-row tabular-nums">
+                        <strong>{rec.impactScore}/100</strong>
+                        <span
+                          className={`status-badge ${rec.feasibility === 'HIGH' ? 'badge-green' : 'badge-amber'}`}
+                        >
+                          {rec.feasibility}
+                        </span>
+                      </div>
+                      <div className="bar-track">
+                        <div
+                          className={`bar-fill ${rec.feasibility === 'HIGH' ? 'bar-green' : 'bar-amber'}`}
+                          style={{ width: `${Math.min(100, rec.impactScore)}%` }}
+                        />
+                      </div>
                     </div>
                   </td>
                   <td className="reason-cell">{rec.reason}</td>
@@ -195,13 +174,10 @@ export function ReallocationRecommendationsPanel({ region = 'default' }: { regio
                       type="button"
                       className="primary-button"
                       disabled={approveMutation.isPending}
-                      onClick={() => {
-                        setFeedback(null);
-                        setPendingConfirm(rec);
-                      }}
+                      onClick={() => setPendingConfirm(rec)}
                     >
                       <ArrowRightLeft size={14} aria-hidden="true" />
-                      <span>Approve &amp; Reallocate</span>
+                      <span>Review &amp; Execute</span>
                     </button>
                   </td>
                 </tr>
@@ -210,6 +186,33 @@ export function ReallocationRecommendationsPanel({ region = 'default' }: { regio
           </table>
         </div>
       )}
+
+      <ConfirmModal
+        open={Boolean(pendingConfirm)}
+        title="Approve Atomic Reallocation"
+        confirmLabel="Confirm & Execute"
+        isPending={approveMutation.isPending}
+        description={
+          pendingConfirm ? (
+            <>
+              Move{' '}
+              <strong>
+                {pendingConfirm.suggestedQty} {pendingConfirm.itemType}
+              </strong>{' '}
+              from <strong>{pendingConfirm.sourceShelterName}</strong> to{' '}
+              <strong>{pendingConfirm.targetShelterName}</strong> (
+              {pendingConfirm.mode === 'SPLIT_OPEN_PICKUP'
+                ? 'atomically splits the OPEN pickup bundle'
+                : 'atomically reassigns the full pickup'}
+              ). Audit history and DynamoDB Stream notifications will update immediately.
+            </>
+          ) : null
+        }
+        onConfirm={() => {
+          if (pendingConfirm) approveMutation.mutate(pendingConfirm);
+        }}
+        onClose={() => setPendingConfirm(null)}
+      />
     </section>
   );
 }

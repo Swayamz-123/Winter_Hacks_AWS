@@ -11,7 +11,8 @@ export interface CreateCenterPayload {
 }
 
 export function listCenters(region = 'default'): Promise<{ centers: Center[] }> {
-  return apiFetch<{ centers: Center[] }>(`/centers?region=${encodeURIComponent(region)}`);
+  const safeRegion = region.trim() || 'default';
+  return apiFetch<{ centers: Center[] }>(`/centers?region=${encodeURIComponent(safeRegion)}`);
 }
 
 export function getCenterDetails(

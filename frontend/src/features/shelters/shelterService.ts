@@ -22,7 +22,8 @@ export interface AffectedPickups {
 }
 
 export function listShelters(region = 'default'): Promise<{ shelters: Shelter[] }> {
-  return apiFetch<{ shelters: Shelter[] }>(`/shelters?region=${encodeURIComponent(region)}`);
+  const safeRegion = region.trim() || 'default';
+  return apiFetch<{ shelters: Shelter[] }>(`/shelters?region=${encodeURIComponent(safeRegion)}`);
 }
 
 export function getShelterDetails(shelterId: string): Promise<{
@@ -73,7 +74,8 @@ export function getShelterOverAllocations(shelterId: string): Promise<{
 export function listAllOverAllocations(region = 'default'): Promise<{
   overAllocatedDemands: DemandRecord[];
 }> {
+  const safeRegion = region.trim() || 'default';
   return apiFetch<{ overAllocatedDemands: DemandRecord[] }>(
-    `/shelters/over-allocations/all?region=${encodeURIComponent(region)}`,
+    `/shelters/over-allocations/all?region=${encodeURIComponent(safeRegion)}`,
   );
 }
