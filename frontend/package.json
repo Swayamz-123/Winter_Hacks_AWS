@@ -13,11 +13,13 @@
   "dependencies": {
     "@tanstack/react-query": "^5.90.0",
     "@types/leaflet": "^1.9.23",
+    "@winkfold/avatars": "^2.5.0",
     "leaflet": "^1.9.4",
     "lucide-react": "^0.577.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
-    "react-router-dom": "^7.13.0"
+    "react-router-dom": "^7.13.0",
+    "react-snowfall": "^2.4.0"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

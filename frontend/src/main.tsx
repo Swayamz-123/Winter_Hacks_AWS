@@ -1,3 +1,5 @@
+import { WinkfoldProvider } from '@winkfold/avatars';
+import '@winkfold/avatars/styles.css';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -22,15 +24,17 @@ const queryClient = new QueryClient({
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <ErrorBoundary>
-      <QueryClientProvider client={queryClient}>
-        <ToastProvider>
-          <AuthProvider>
-            <HashRouter>
-              <App />
-            </HashRouter>
-          </AuthProvider>
-        </ToastProvider>
-      </QueryClientProvider>
+      <WinkfoldProvider embedStyles={false}>
+        <QueryClientProvider client={queryClient}>
+          <ToastProvider>
+            <AuthProvider>
+              <HashRouter>
+                <App />
+              </HashRouter>
+            </AuthProvider>
+          </ToastProvider>
+        </QueryClientProvider>
+      </WinkfoldProvider>
     </ErrorBoundary>
   </StrictMode>,
 );

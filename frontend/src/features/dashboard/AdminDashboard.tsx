@@ -23,6 +23,7 @@ import { MetricCard } from '../../components/MetricCard';
 import { ProofLightboxModal, type ProofLightboxState } from '../../components/ProofLightboxModal';
 import { StatusBadge } from '../../components/StatusBadge';
 import { useToast } from '../../components/ToastContext';
+import { UserAvatar } from '../../components/UserAvatar';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 import { ApiError } from '../../services/apiClient';
 import { queryKeys } from '../../utils/queryKeys';
@@ -384,8 +385,7 @@ export function AdminDashboard() {
       {/* Command Header */}
       <div className="dashboard-toolbar">
         <div>
-          <span className="section-kicker">Admin Command Center</span>
-          <h1>Operations Command</h1>
+          <h1 className="ts-title">Operations command</h1>
           <p className="muted-text">
             Monitor winter stock, approve Haversine allocations, resolve over-allocations, and
             audit every state transition.
@@ -945,7 +945,10 @@ export function AdminDashboard() {
                           </td>
                           <td>
                             {p.volunteerId ? (
-                              <code>{p.volunteerId.slice(0, 10)}…</code>
+                              <span className="actor-chip">
+                                <UserAvatar name={p.volunteerId} role="VOLUNTEER" size={22} />
+                                <code>{p.volunteerId.slice(0, 10)}…</code>
+                              </span>
                             ) : (
                               <span className="muted-text">Unassigned</span>
                             )}
@@ -1119,8 +1122,15 @@ export function AdminDashboard() {
                         {a.entityType} <code>{a.entityId?.slice(0, 14)}</code>
                       </td>
                       <td>
-                        <code>{(a.actorId ?? 'system').slice(0, 12)}</code>{' '}
-                        <span className="muted-text">({a.actorRole ?? 'SYSTEM'})</span>
+                        <span className="actor-chip">
+                          <UserAvatar
+                            name={a.actorId ?? 'system'}
+                            role={a.actorRole}
+                            size={22}
+                          />
+                          <code>{(a.actorId ?? 'system').slice(0, 12)}</code>{' '}
+                          <span className="muted-text">({a.actorRole ?? 'SYSTEM'})</span>
+                        </span>
                       </td>
                     </tr>
                   ))}

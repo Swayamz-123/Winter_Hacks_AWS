@@ -22,13 +22,14 @@ export function VolunteerDashboard() {
 
   return (
     <div className="stack-lg">
-      <div>
-        <span className="section-kicker">Volunteer Dispatch</span>
-        <h1>Volunteer Pickup Dispatch</h1>
-        <p className="muted-text">
-          Discover open winter relief routes on the map, claim bundles atomically, and upload
-          delivery proof.
-        </p>
+      <div className="dashboard-toolbar">
+        <div>
+          <h1 className="ts-title">Volunteer dispatch</h1>
+          <p className="muted-text">
+            Discover open winter relief routes on the map, claim bundles atomically, and upload
+            delivery proof.
+          </p>
+        </div>
       </div>
 
       <div className="metrics-grid tabular-nums">

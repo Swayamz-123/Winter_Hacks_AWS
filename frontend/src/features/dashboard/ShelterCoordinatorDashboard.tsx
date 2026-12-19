@@ -50,8 +50,7 @@ export function ShelterCoordinatorDashboard() {
     <div className="stack-lg">
       <div className="dashboard-toolbar">
         <div>
-          <span className="section-kicker">Shelter Operations</span>
-          <h1>Shelter Coordinator Workspace</h1>
+          <h1 className="ts-title">Shelter coordinator</h1>
           <p className="muted-text">
             Manage live item requirements, track incoming bundles, and confirm deliveries.
           </p>

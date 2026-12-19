@@ -1,7 +1,9 @@
-import { Activity, LayoutDashboard, LogOut, Menu, X } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { LogOut, Menu, Snowflake, X } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import blanketRunLogo from '../assests/blanket_run.png';
+import { SnowLayer } from '../components/HolidayCheer';
+import { useToast } from '../components/ToastContext';
+import { UserAvatar } from '../components/UserAvatar';
 import { useAuth } from '../features/auth/AuthContext';
 import { NotificationBell } from '../features/notifications/NotificationBell';
 
@@ -12,102 +14,138 @@ const ROLE_LABELS: Record<string, string> = {
   VOLUNTEER: 'Volunteer',
 };
 
-const ROLE_CHIP_CLASS: Record<string, string> = {
-  ADMIN: 'role-dot-amber',
-  CENTER_MANAGER: 'role-dot-teal',
-  SHELTER_COORDINATOR: 'role-dot-indigo',
-  VOLUNTEER: 'role-dot-green',
-};
-
-function getInitials(nameOrEmail: string): string {
-  const clean = nameOrEmail.split('@')[0]?.trim() ?? 'U';
-  const parts = clean.split(/[\s._-]+/).filter(Boolean);
-  if (parts.length >= 2) {
-    return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
-  }
-  return clean.slice(0, 2).toUpperCase();
-}
-
 export function AppLayout({ children }: { children: ReactNode }) {
   const { user, logout } = useAuth();
+  const { pushToast } = useToast();
   const location = useLocation();
   const [openForPath, setOpenForPath] = useState<string | null>(null);
+
+  const [snowEnabled, setSnowEnabled] = useState(true);
+  const [blizzard, setBlizzard] = useState(false);
+
+  const logoTapTimestampsRef = useRef<number[]>([]);
+  const blizzardTimeoutRef = useRef<number | null>(null);
+
   const menuOpen = openForPath === location.pathname;
   const closeMenu = () => setOpenForPath(null);
   const toggleMenu = () =>
     setOpenForPath((prev) => (prev === location.pathname ? null : location.pathname));
 
+  const triggerBlizzard = useCallback((durationMs = 5500) => {
+    setBlizzard(true);
+    if (blizzardTimeoutRef.current) {
+      window.clearTimeout(blizzardTimeoutRef.current);
+    }
+    blizzardTimeoutRef.current = window.setTimeout(() => {
+      setBlizzard(false);
+    }, durationMs);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (blizzardTimeoutRef.current) window.clearTimeout(blizzardTimeoutRef.current);
+    };
+  }, []);
+
+  function handleBrandClick() {
+    const now = Date.now();
+    const recent = [...logoTapTimestampsRef.current.filter((t) => now - t < 1800), now];
+    logoTapTimestampsRef.current = recent;
+
+    if (recent.length >= 3) {
+      logoTapTimestampsRef.current = [];
+      setSnowEnabled(true);
+      triggerBlizzard(5500);
+      pushToast({
+        tone: 'success',
+        title: 'Winter flurry unlocked',
+        message: 'Hover over cards and buttons to pop hidden Santa caps and gifts.',
+      });
+    }
+  }
+
   const displayName = user?.name ?? user?.email ?? user?.userId ?? '';
 
   return (
     <div className="app-shell">
+      <SnowLayer enabled={snowEnabled} blizzard={blizzard} />
+
       <a href="#main-content" className="skip-link">
         Skip to content
       </a>
 
       <header className="app-header">
         <div className="app-header-inner">
-          <div className="header-left">
-            <Link to="/" className="brand-link" aria-label="Blanket Run Home">
-              <img
-                src={blanketRunLogo}
-                alt="Blanket Run — Warmth, where it's needed"
-                className="brand-logo-img"
-              />
+          <Link
+            to="/"
+            rel="home"
+            className="brand-wordmark"
+            aria-label="Blanket Run Home"
+            onClick={handleBrandClick}
+          >
+            <img
+              src="/blanket-run-logo.png"
+              alt=""
+              width={36}
+              height={36}
+              className="brand-logo-mark"
+            />
+            <span>
+              Blanket <span className="brand-wordmark-accent">Run</span>
+            </span>
+          </Link>
+
+          <nav className="header-nav desktop-only" aria-label="Primary navigation">
+            <Link
+              to="/"
+              className={location.pathname === '/' ? 'nav-link nav-link-active' : 'nav-link'}
+            >
+              Overview
             </Link>
-            <nav className="header-nav desktop-only" aria-label="Primary navigation">
-              {user && (
-                <Link
-                  to="/dashboard"
-                  className={
-                    location.pathname.startsWith('/dashboard')
-                      ? 'nav-link nav-link-active'
-                      : 'nav-link'
-                  }
-                >
-                  <LayoutDashboard size={15} aria-hidden="true" />
-                  <span>Workspace</span>
-                </Link>
-              )}
+            {user && (
               <Link
-                to="/status"
+                to="/dashboard"
                 className={
-                  location.pathname.startsWith('/status')
+                  location.pathname.startsWith('/dashboard')
                     ? 'nav-link nav-link-active'
                     : 'nav-link'
                 }
               >
-                <Activity size={15} aria-hidden="true" />
-                <span>Status</span>
+                Workspace
               </Link>
-            </nav>
-          </div>
+            )}
+            <Link
+              to="/status"
+              className={
+                location.pathname.startsWith('/status')
+                  ? 'nav-link nav-link-active'
+                  : 'nav-link'
+              }
+            >
+              Status
+            </Link>
+          </nav>
 
           <div className="header-right desktop-only">
             {user ? (
               <>
                 <NotificationBell />
                 <span className="role-pill" title={`${displayName} (${user.role})`}>
-                  <span
-                    className={`avatar-chip ${ROLE_CHIP_CLASS[user.role] ?? 'role-dot-teal'}`}
-                    aria-hidden="true"
-                  >
-                    {getInitials(displayName)}
-                  </span>
+                  <UserAvatar name={displayName} role={user.role} size={26} interactive />
                   <span className="role-pill-text">
                     <span className="role-pill-name">{displayName.split('@')[0]}</span>
-                    <span className="role-pill-sep">·</span>
+                    <span className="role-pill-sep" aria-hidden="true">·</span>
                     <span className="role-pill-role">{ROLE_LABELS[user.role] ?? user.role}</span>
                   </span>
                 </span>
-                <button type="button" className="refresh-button" onClick={logout}>
+                <button type="button" className="ghost-button header-signout-btn" onClick={logout}>
                   <LogOut size={15} aria-hidden="true" />
-                  <span>Sign Out</span>
+                  <span>Sign out</span>
                 </button>
               </>
             ) : (
               <Link to="/login" className="primary-button">
-                Sign In
+                Sign in
               </Link>
             )}
           </div>
@@ -121,13 +159,20 @@ export function AppLayout({ children }: { children: ReactNode }) {
               aria-expanded={menuOpen}
               onClick={toggleMenu}
             >
-              {menuOpen ? <X size={22} aria-hidden="true" /> : <Menu size={22} aria-hidden="true" />}
+              {menuOpen ? <X size={21} aria-hidden="true" /> : <Menu size={21} aria-hidden="true" />}
             </button>
           </div>
         </div>
 
         {menuOpen && (
           <nav className="mobile-nav-menu" aria-label="Mobile navigation">
+            <Link
+              to="/"
+              className={location.pathname === '/' ? 'nav-link nav-link-active' : 'nav-link'}
+              onClick={closeMenu}
+            >
+              Overview
+            </Link>
             {user && (
               <Link
                 to="/dashboard"
@@ -138,8 +183,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
                 }
                 onClick={closeMenu}
               >
-                <LayoutDashboard size={16} aria-hidden="true" />
-                <span>Workspace</span>
+                Workspace
               </Link>
             )}
             <Link
@@ -149,32 +193,26 @@ export function AppLayout({ children }: { children: ReactNode }) {
               }
               onClick={closeMenu}
             >
-              <Activity size={16} aria-hidden="true" />
-              <span>Service Status</span>
+              Service status
             </Link>
             {user ? (
               <>
                 <span className="role-pill mobile-role-pill" title={user.email ?? user.userId}>
-                  <span
-                    className={`avatar-chip ${ROLE_CHIP_CLASS[user.role] ?? 'role-dot-teal'}`}
-                    aria-hidden="true"
-                  >
-                    {getInitials(displayName)}
-                  </span>
+                  <UserAvatar name={displayName} role={user.role} size={26} interactive />
                   <span>
                     {displayName} · {ROLE_LABELS[user.role] ?? user.role}
                   </span>
                 </span>
                 <button
                   type="button"
-                  className="refresh-button mobile-signout-btn"
+                  className="ghost-button mobile-signout-btn"
                   onClick={() => {
                     closeMenu();
                     logout();
                   }}
                 >
                   <LogOut size={15} aria-hidden="true" />
-                  <span>Sign Out</span>
+                  <span>Sign out</span>
                 </button>
               </>
             ) : (
@@ -183,28 +221,46 @@ export function AppLayout({ children }: { children: ReactNode }) {
                 className="primary-button mobile-signin-btn"
                 onClick={closeMenu}
               >
-                Sign In
+                Sign in
               </Link>
             )}
           </nav>
         )}
       </header>
 
-      <main id="main-content" className="app-main">
+      <main
+        id="main-content"
+        tabIndex={-1}
+        className={location.pathname === '/' ? 'app-main-home' : 'app-main'}
+      >
         {children}
       </main>
 
       <footer className="app-footer">
         <div className="app-footer-inner">
           <div className="footer-brand">
+            <img
+              src="/blanket-run-logo.png"
+              alt=""
+              width={24}
+              height={24}
+              className="footer-logo-mark"
+            />
             <strong>Blanket Run</strong>
-            <span className="footer-sep">·</span>
-            <span>Warmth, where it&apos;s needed most</span>
+            <span className="footer-sep" aria-hidden="true">·</span>
+            <span>Warmth, where it&apos;s needed.</span>
           </div>
           <div className="footer-meta">
-            <span>Built on AWS Serverless (Amplify · API Gateway · Lambda · DynamoDB · S3)</span>
+            <button
+              type="button"
+              className="footer-utility-btn"
+              onClick={() => setSnowEnabled((prev) => !prev)}
+            >
+              <Snowflake size={14} aria-hidden="true" />
+              <span>{snowEnabled ? 'Pause snow' : 'Let it snow'}</span>
+            </button>
             <Link to="/status" className="footer-link">
-              System Status
+              Service status
             </Link>
           </div>
         </div>

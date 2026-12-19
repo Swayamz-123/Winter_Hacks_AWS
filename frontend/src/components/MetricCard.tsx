@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { FestivePeek } from './HolidayCheer';
 
 interface MetricCardProps {
   label: string;
@@ -16,7 +17,8 @@ export function MetricCard({
   tone = 'default',
 }: MetricCardProps) {
   return (
-    <div className={`metric-card metric-tone-${tone}`}>
+    <div className={`metric-card metric-tone-${tone} festive-host`}>
+      <FestivePeek seed={`metric-${label}`} compact />
       <div className="metric-header">
         <span className="metric-label">{label}</span>
         {icon}

@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { EmptyState, ErrorState, SkeletonMetrics, SkeletonRows } from '../../components/FeedbackStates';
 import { MetricCard } from '../../components/MetricCard';
 import { StatusBadge } from '../../components/StatusBadge';
+import { UserAvatar } from '../../components/UserAvatar';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 import { queryKeys } from '../../utils/queryKeys';
 import { useAuth } from '../auth/AuthContext';
@@ -58,8 +59,7 @@ export function CenterManagerDashboard() {
     <div className="stack-lg">
       <div className="dashboard-toolbar">
         <div>
-          <span className="section-kicker">Hub Operations</span>
-          <h1>Collection Center Workspace</h1>
+          <h1 className="ts-title">Collection center</h1>
           <p className="muted-text">
             Log incoming donations, manage write-offs safely, and monitor outgoing volunteer
             pickups.
@@ -184,7 +184,10 @@ export function CenterManagerDashboard() {
                         </td>
                         <td>
                           {p.volunteerId ? (
-                            <code>{p.volunteerId.slice(0, 10)}…</code>
+                            <span className="actor-chip">
+                              <UserAvatar name={p.volunteerId} role="VOLUNTEER" size={22} />
+                              <code>{p.volunteerId.slice(0, 10)}…</code>
+                            </span>
                           ) : (
                             <span className="muted-text">Unassigned</span>
                           )}

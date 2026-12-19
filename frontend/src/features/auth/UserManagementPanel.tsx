@@ -4,6 +4,7 @@ import { useState, type FormEvent } from 'react';
 import { EmptyState, ErrorState, SkeletonRows } from '../../components/FeedbackStates';
 import { StatusBadge } from '../../components/StatusBadge';
 import { useToast } from '../../components/ToastContext';
+import { TeamAvatarCluster, UserAvatar } from '../../components/UserAvatar';
 import { ApiError } from '../../services/apiClient';
 import { USER_ROLES, type UserRole } from '../../types/domain';
 import { queryKeys } from '../../utils/queryKeys';
@@ -118,6 +119,9 @@ export function UserManagementPanel() {
           demo role account. When deployed with Amazon Cognito, this panel lets admins create users
           and manage role groups live.
         </p>
+        <div style={{ marginTop: '0.85rem' }}>
+          <TeamAvatarCluster names={['admin-1', 'mgr-1', 'coord-1', 'vol-1']} size={36} />
+        </div>
       </section>
     );
   }
@@ -266,8 +270,18 @@ export function UserManagementPanel() {
                 return (
                   <tr key={u.username}>
                     <td>
-                      <strong>{u.email ?? u.username}</strong>
-                      {u.name && <div className="muted-text">{u.name}</div>}
+                      <div className="actor-chip">
+                        <UserAvatar
+                          name={u.email ?? u.username}
+                          role={assignedRole}
+                          size={28}
+                          interactive
+                        />
+                        <div>
+                          <strong>{u.email ?? u.username}</strong>
+                          {u.name && <div className="muted-text">{u.name}</div>}
+                        </div>
+                      </div>
                     </td>
                     <td>
                       <div className="inline-controls">

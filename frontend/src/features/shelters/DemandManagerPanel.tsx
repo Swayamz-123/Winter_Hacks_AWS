@@ -5,6 +5,7 @@ import { EmptyState, ErrorState, SkeletonRows } from '../../components/FeedbackS
 import { ProofLightboxModal, type ProofLightboxState } from '../../components/ProofLightboxModal';
 import { StatusBadge } from '../../components/StatusBadge';
 import { useToast } from '../../components/ToastContext';
+import { UserAvatar } from '../../components/UserAvatar';
 import { ApiError } from '../../services/apiClient';
 import { ITEM_TYPES, type ItemType } from '../../types/domain';
 import { queryKeys } from '../../utils/queryKeys';
@@ -354,7 +355,10 @@ export function DemandManagerPanel({
                     </td>
                     <td>
                       {p.volunteerId ? (
-                        <code>{p.volunteerId.slice(0, 10)}…</code>
+                        <span className="actor-chip">
+                          <UserAvatar name={p.volunteerId} role="VOLUNTEER" size={22} />
+                          <code>{p.volunteerId.slice(0, 10)}…</code>
+                        </span>
                       ) : (
                         <span className="muted-text">Unassigned</span>
                       )}

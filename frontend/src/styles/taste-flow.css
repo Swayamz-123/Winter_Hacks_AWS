@@ -1,0 +1,837 @@
+.home-flow-page {
+  --ink: #132338;
+  --paper: #f5f7f9;
+  --surface: #ffffff;
+  --mark: #0f766e;
+  --warm: #d97706;
+  --warm-soft: #fff4e2;
+  --line: #d6e1ec;
+  --line-strong: #b8c9d9;
+  --muted: #4b5f73;
+  color: var(--ink);
+  background-color: var(--paper);
+  font-family: 'Public Sans', system-ui, -apple-system, sans-serif;
+}
+
+/* ----------------------------------------------------------------------------
+   1. Opening (`.ts-exploded`)
+   ---------------------------------------------------------------------------- */
+.ts-exploded {
+  box-sizing: border-box;
+  display: grid;
+  isolation: isolate;
+  --space: clamp(min(1.25rem, 6vw), 3.8vw, 5.5rem);
+  max-inline-size: 1440px;
+  margin-inline: auto;
+  min-block-size: min(calc(94svh - 68px), 76vw);
+  padding: clamp(1.5rem, 3.2vw, 3.5rem) var(--space) clamp(2.5rem, 4.5vw, 4.5rem);
+  gap: clamp(1rem, 1.8vw, 2.25rem);
+  align-items: center;
+  grid-template-columns: 2fr 3fr 3fr;
+  grid-template-rows: 1fr auto auto;
+  grid-template-areas:
+    'work work work'
+    'title title context'
+    '. . action';
+}
+
+.ts-exploded>* {
+  margin: 0;
+  min-inline-size: 0;
+}
+
+.ts-exploded>.title {
+  grid-area: title;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+  font-family: 'Public Sans', system-ui, sans-serif;
+  font-size: clamp(2.1rem, 5.6vw, 6.4rem);
+  font-weight: 630;
+  letter-spacing: -0.022em;
+  line-height: 0.99;
+  justify-self: end;
+  text-align: end;
+  color: var(--ink);
+}
+
+.ts-exploded>.work {
+  grid-area: work;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  align-items: stretch;
+  gap: clamp(0.85rem, 2.2vw, 2rem);
+  padding-block: clamp(0.5rem, 1.5vw, 1.25rem);
+}
+
+.ts-exploded>.context {
+  grid-area: context;
+  font-size: clamp(1.06rem, 1.35vw, 1.45rem);
+  max-inline-size: 40ch;
+  line-height: 1.45;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+  align-self: end;
+}
+
+.ts-exploded>.action {
+  grid-area: action;
+  justify-self: start;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.85rem 1.35rem;
+  min-inline-size: min-content;
+}
+
+/* Exploded Relief Assembly Cards inside Opening `.work` */
+.exploded-part {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 0.9rem;
+  padding: 1.15rem 1.15rem 1rem;
+  background-color: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 0.65rem;
+  text-align: left;
+  cursor: pointer;
+  color: var(--ink);
+  transition:
+    border-color 0.18s ease,
+    box-shadow 0.2s ease,
+    transform 0.22s cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.exploded-part:hover {
+  border-color: var(--line-strong);
+  box-shadow: 0 10px 24px rgba(19, 35, 56, 0.06);
+}
+
+.exploded-part[data-active='true'] {
+  border-color: var(--ink);
+  box-shadow: 0 12px 28px rgba(19, 35, 56, 0.1);
+}
+
+/* Subtle stepped offset along assembly axis on wide screens */
+@media (min-width: 960px) {
+  .exploded-part-1 {
+    transform: translateY(8px);
+  }
+
+  .exploded-part-2 {
+    transform: translateY(-6px);
+  }
+
+  .exploded-part-3 {
+    transform: translateY(6px);
+  }
+
+  .exploded-part-4 {
+    transform: translateY(-8px);
+  }
+
+  .exploded-part[data-active='true'] {
+    transform: translateY(-10px);
+  }
+}
+
+.exploded-part-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+}
+
+.exploded-part-role {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--mark);
+}
+
+.exploded-part-title {
+  margin: 0;
+  font-size: 1.08rem;
+  font-weight: 620;
+  letter-spacing: -0.015em;
+  color: var(--ink);
+}
+
+.exploded-part-metric {
+  margin: 0;
+  font-size: 0.92rem;
+  color: var(--muted);
+  line-height: 1.4;
+}
+
+.exploded-part-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding-top: 0.65rem;
+  border-top: 1px solid var(--line);
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.exploded-join-seam {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.exploded-join-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 9999px;
+  background-color: var(--mark);
+}
+
+.exploded-part[data-stage='match'] .exploded-join-dot {
+  background-color: var(--warm);
+}
+
+.exploded-part[data-stage='verify'] .exploded-join-dot {
+  background-color: #15803d;
+}
+
+/* Taste Skill tactile `.ts-button` */
+.ts-button {
+  --ts-fill: var(--button-color, var(--ink, #132338));
+  --ts-label: var(--button-text, #ffffff);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  position: relative;
+  isolation: isolate;
+  box-sizing: border-box;
+  max-inline-size: 100%;
+  min-inline-size: 2.75rem;
+  min-block-size: 3em;
+  padding: 0.72em min(1.42em, 24px);
+  appearance: none;
+  border: 0;
+  border-radius: 0.6em;
+  color: var(--ts-label);
+  background: transparent;
+  text-decoration: none;
+  font-family: inherit;
+  font-size: clamp(0.98rem, 1.1vw, 1.125rem);
+  font-weight: 590;
+  line-height: 1.25;
+  letter-spacing: normal;
+  text-align: center;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.ts-button::before {
+  content: '';
+  position: absolute;
+  box-sizing: border-box;
+  pointer-events: none;
+  z-index: -1;
+  inset: 0;
+  background: var(--ts-fill);
+  border-radius: inherit;
+  box-shadow:
+    inset 0 0.11em 0.08em -0.04em rgb(255 255 255 / 0.34),
+    inset 0 -0.16em 0.1em -0.04em rgb(0 0 0 / 0.24),
+    0 0.13em 0.24em rgb(19 35 56 / 0.16);
+}
+
+.ts-button:focus-visible {
+  outline: 2.5px solid var(--mark);
+  outline-offset: 3px;
+}
+
+.ts-button-teal {
+  --button-color: #0f766e;
+  --button-text: #ffffff;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ts-button::before {
+    transition:
+      transform 230ms cubic-bezier(0.23, 1, 0.32, 1),
+      box-shadow 180ms ease-out;
+  }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .ts-button:not(:disabled, [aria-disabled='true']):hover::before {
+    transform: translateY(-1px);
+    box-shadow:
+      inset 0 0.12em 0.12em -0.03em rgb(255 255 255 / 0.38),
+      inset 0 -0.18em 0.1em -0.04em rgb(0 0 0 / 0.25),
+      0 0.22em 0.28em rgb(19 35 56 / 0.2);
+  }
+}
+
+.ts-button:not(:disabled, [aria-disabled='true']):active::before {
+  transition-duration: 90ms;
+  transform: translateY(1px);
+  box-shadow:
+    inset 0 0.14em 0.2em -0.04em rgb(0 0 0 / 0.25),
+    inset 0 -0.09em 0.08em -0.04em rgb(255 255 255 / 0.3);
+}
+
+.home-inline-link {
+  color: var(--mark);
+  font-weight: 600;
+  font-size: 0.96rem;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.home-inline-link:hover {
+  color: var(--ink);
+}
+
+.home-live-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.86rem;
+  color: var(--muted);
+}
+
+.status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 9999px;
+  background-color: var(--muted);
+  flex-shrink: 0;
+}
+
+.status-dot-ok {
+  background-color: #15803d;
+}
+
+.status-dot-err {
+  background-color: #b91c1c;
+}
+
+@media (max-width: 960px) {
+  .ts-exploded>.work {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 760px) {
+  .ts-exploded {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto auto auto;
+    grid-template-areas:
+      'title'
+      'work'
+      'context'
+      'action';
+    min-block-size: auto;
+    padding-block: 1.75rem 2.5rem;
+  }
+
+  .ts-exploded>.title {
+    font-size: clamp(2rem, 9.5vw, 3.4rem);
+    justify-self: start;
+    text-align: start;
+  }
+
+  .ts-exploded>.work {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.75rem;
+  }
+
+  .ts-exploded>.context {
+    max-inline-size: 100%;
+  }
+}
+
+/* ----------------------------------------------------------------------------
+   2. Story Flow (`.ts-flow`, sections 2–8)
+   ---------------------------------------------------------------------------- */
+.ts-flow {
+  --side: clamp(1.25rem, 4vw, 5.5rem);
+  --gap: clamp(1rem, 1.8vw, 2.25rem);
+  max-inline-size: 1440px;
+  margin-inline: auto;
+  padding-bottom: clamp(4rem, 8vw, 7rem);
+}
+
+.ts-flow>* {
+  box-sizing: border-box;
+  display: grid;
+  padding-inline: var(--side);
+  gap: var(--gap);
+  align-items: center;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  overflow-wrap: anywhere;
+}
+
+.ts-flow>*>* {
+  min-inline-size: 0;
+  margin: 0;
+}
+
+.ts-flow>*> :is(.context, .second) {
+  max-inline-size: 46ch;
+  line-height: 1.5;
+  color: var(--muted);
+  font-size: clamp(0.98rem, 1.1vw, 1.08rem);
+}
+
+.ts-flow>*>.heading {
+  font-family: 'Public Sans', system-ui, sans-serif;
+  font-weight: 620;
+  font-size: clamp(1.55rem, 3vw, 3.25rem);
+  letter-spacing: -0.022em;
+  line-height: 1.06;
+  text-wrap: balance;
+  color: var(--ink);
+  grid-area: heading;
+}
+
+.ts-flow>*>.context {
+  grid-area: context;
+}
+
+.ts-flow>*>.second {
+  grid-area: second;
+}
+
+.ts-flow>*>.work {
+  grid-area: work;
+}
+
+.ts-flow>*>.other {
+  grid-area: other;
+}
+
+.ts-flow>*>.records {
+  grid-area: records;
+}
+
+.ts-flow>*>.action {
+  grid-area: action;
+}
+
+/* Piece 2: Problem — Side-by-side seam comparison + interactive slide toggle */
+.ts-flow>.piece-2 {
+  margin-block-start: clamp(3rem, 6.5vw, 7rem);
+  grid-template-areas:
+    'work work work other other other'
+    '. context context second second .';
+  align-items: start;
+}
+
+/* Piece 3: First edit — Full-width allocation workbench */
+.ts-flow>.piece-3 {
+  margin-block-start: clamp(4rem, 7.5vw, 8rem);
+  grid-template-areas:
+    '. . . heading heading heading'
+    'work work work work work work'
+    'action action action . . .';
+  align-items: start;
+}
+
+/* Piece 4: Precision — Inventory state transitions */
+.ts-flow>.piece-4 {
+  margin-block-start: clamp(3.5rem, 6vw, 6.5rem);
+  grid-template-areas:
+    'work work work work other other'
+    'work work work work context context';
+}
+
+/* Piece 5: Coverage — Four roles, one ledger */
+.ts-flow>.piece-5 {
+  margin-block-start: clamp(4rem, 7vw, 7.5rem);
+  grid-template-areas:
+    '. . heading heading heading .'
+    'records records records records records records';
+  align-items: start;
+}
+
+/* Piece 6: Edge case — Concurrent claim guard */
+.ts-flow>.piece-6 {
+  margin-block-start: clamp(4.5rem, 9vw, 9.5rem);
+  grid-template-areas:
+    'heading heading heading heading heading .'
+    '. . . context context context';
+  align-items: start;
+}
+
+/* Piece 7: Real surface — Live platform availability & responder team */
+.ts-flow>.piece-7 {
+  margin-block-start: clamp(3.5rem, 7vw, 7rem);
+  grid-template-areas: '. work work work work .';
+}
+
+/* Piece 8: Output — Closing call to coordinate */
+.ts-flow>.piece-8 {
+  margin-block-start: clamp(4.5rem, 9vw, 9.5rem);
+  grid-template-areas:
+    'heading heading heading heading heading .'
+    '. . context context context .'
+    '. . action action action .';
+  align-items: start;
+}
+
+@media (min-width: 761px) {
+  .ts-flow>.piece-4>.other {
+    align-self: end;
+  }
+
+  .ts-flow>.piece-4>.context {
+    align-self: start;
+  }
+}
+
+@media (max-width: 760px) {
+  .ts-flow>.piece-2 {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: 'work' 'context' 'other' 'second';
+  }
+
+  .ts-flow>.piece-3 {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-areas:
+      'heading heading heading heading'
+      'work work work work'
+      'action action action action';
+  }
+
+  .ts-flow>.piece-4 {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-areas:
+      'work work work work'
+      'other other other other'
+      'context context context context';
+  }
+
+  .ts-flow>.piece-5 {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-areas:
+      'heading heading heading heading'
+      'records records records records';
+  }
+
+  .ts-flow>.piece-6 {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-areas:
+      'heading heading heading heading'
+      'context context context context';
+  }
+
+  .ts-flow>.piece-7 {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: 'work';
+  }
+
+  .ts-flow>.piece-8 {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: 'heading' 'context' 'action';
+  }
+}
+
+/* ----------------------------------------------------------------------------
+   3. Section Visual Surfaces & Interactive Widgets
+   ---------------------------------------------------------------------------- */
+.flow-panel {
+  background-color: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+  padding: clamp(1.1rem, 2.2vw, 1.85rem);
+}
+
+.flow-panel-muted {
+  background-color: #eef3f7;
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+  padding: clamp(1.1rem, 2.2vw, 1.65rem);
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.flow-panel-muted>.sample-tag {
+  margin-bottom: 0;
+}
+
+.sample-tag {
+  display: inline-block;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--muted);
+  margin-bottom: 0.55rem;
+}
+
+.seam-view-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+}
+
+.seam-view-title {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 620;
+  color: var(--ink);
+}
+
+.seam-route-diagram {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.seam-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.7rem 0.85rem;
+  border: 1px solid var(--line);
+  border-radius: 0.45rem;
+  background-color: var(--paper);
+}
+
+.seam-row-matched {
+  background-color: #eefaf8;
+  border-color: #99d5cc;
+}
+
+.seam-row-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.seam-row-meta strong {
+  font-size: 0.94rem;
+  color: var(--ink);
+}
+
+.seam-row-meta span {
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+
+/* Interactive Allocation Workbench (Piece 3) */
+.workbench-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+  gap: clamp(1.25rem, 2.5vw, 2.25rem);
+  align-items: start;
+}
+
+@media (max-width: 860px) {
+  .workbench-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.workbench-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 1.1rem;
+}
+
+.choice-pill-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.choice-pill {
+  padding: 0.45rem 0.9rem;
+  border-radius: 0.45rem;
+  border: 1px solid var(--line-strong);
+  background-color: var(--surface);
+  color: var(--ink);
+  font-size: 0.9rem;
+  font-weight: 550;
+  cursor: pointer;
+}
+
+.choice-pill:hover {
+  border-color: var(--ink);
+}
+
+.choice-pill[aria-pressed='true'] {
+  background-color: var(--ink);
+  border-color: var(--ink);
+  color: #ffffff;
+}
+
+.workbench-range {
+  inline-size: 100%;
+  accent-color: var(--mark);
+  cursor: pointer;
+}
+
+.workbench-output {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  padding: 1.15rem;
+  border-radius: 0.6rem;
+  background-color: var(--paper);
+  border: 1px solid var(--line);
+}
+
+.workbench-ledger-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.65rem;
+}
+
+.workbench-stat {
+  background-color: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 0.45rem;
+  padding: 0.7rem 0.8rem;
+}
+
+.workbench-stat-label {
+  display: block;
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+.workbench-stat-val {
+  display: block;
+  margin-top: 0.2rem;
+  font-size: 1.35rem;
+  font-weight: 650;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.workbench-courier-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.85rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--line);
+}
+
+.workbench-courier-person {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+/* Precision Batch Bar (Piece 4) */
+.precision-stages {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.65rem;
+}
+
+@media (max-width: 640px) {
+  .precision-stages {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.precision-cell {
+  background-color: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  padding: 0.85rem;
+}
+
+.precision-cell-active {
+  background-color: #eefaf8;
+  border-color: var(--mark);
+}
+
+.precision-cell-label {
+  display: block;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.precision-cell-num {
+  display: block;
+  margin-top: 0.25rem;
+  font-size: 1.45rem;
+  font-weight: 650;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Piece 5 Role Table */
+.role-cell-identity {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+/* Piece 6 Conflict Simulator */
+.conflict-preview-card {
+  margin-top: 1rem;
+  padding: 1rem;
+  border-radius: 0.55rem;
+  background-color: var(--surface);
+  border: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.conflict-preview-result {
+  padding: 0.7rem 0.85rem;
+  border-radius: 0.45rem;
+  font-size: 0.88rem;
+  line-height: 1.45;
+}
+
+.conflict-ok {
+  background-color: #f0fdf4;
+  border: 1px solid #bbf7d0;
+  color: #166534;
+}
+
+.conflict-blocked {
+  background-color: #fef2f2;
+  border: 1px solid #fecaca;
+  color: #991b1b;
+}
+
+/* Piece 7 Surface Readiness & Responder Team */
+.readiness-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 0.8fr);
+  gap: 1.25rem;
+  align-items: center;
+}
+
+@media (max-width: 760px) {
+  .readiness-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.readiness-team-box {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  padding: 1rem;
+  background-color: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 0.55rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .exploded-part {
+    transition: none;
+    transform: none;
+  }
+}

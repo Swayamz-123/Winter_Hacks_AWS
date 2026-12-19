@@ -1,8 +1,8 @@
-import { CheckCircle2, Eye, EyeOff, KeyRound, Lock, Mail, ShieldCheck } from 'lucide-react';
+import { Eye, EyeOff, Lock, Mail } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import blanketRunLogo from '../assests/blanket_run.png';
-import { WinterIllustration } from '../components/WinterIllustration';
+import { FestivePeek } from '../components/HolidayCheer';
+import { TeamAvatarCluster, UserAvatar } from '../components/UserAvatar';
 import { useAuth } from '../features/auth/AuthContext';
 import { AUTH_MODE } from '../features/auth/authService';
 import { ApiError } from '../services/apiClient';
@@ -13,35 +13,30 @@ const QUICK_ACCOUNTS: Array<{
   subtitle: string;
   userId: string;
   role: UserRole;
-  accent: string;
 }> = [
   {
     title: 'Administrator',
-    subtitle: 'Command center & allocations',
+    subtitle: 'Hubs, allocations, and audit log',
     userId: 'admin-1',
     role: 'ADMIN',
-    accent: 'quick-role-amber',
   },
   {
     title: 'Center Manager',
-    subtitle: 'Donations & center stock',
+    subtitle: 'Donations and hub inventory',
     userId: 'mgr-1',
     role: 'CENTER_MANAGER',
-    accent: 'quick-role-teal',
   },
   {
     title: 'Shelter Coordinator',
-    subtitle: 'Demand & delivery receipts',
+    subtitle: 'Demand quantities and receipts',
     userId: 'coord-1',
     role: 'SHELTER_COORDINATOR',
-    accent: 'quick-role-indigo',
   },
   {
     title: 'Volunteer Driver',
-    subtitle: 'Map pickups & deliveries',
+    subtitle: 'Open pickups and delivery proof',
     userId: 'vol-1',
     role: 'VOLUNTEER',
-    accent: 'quick-role-green',
   },
 ];
 
@@ -102,60 +97,61 @@ export function LoginPage() {
   return (
     <div className="page-container narrow-container">
       <div className="auth-split-layout">
-        <aside className="auth-brand-pane">
+        <aside className="auth-brand-pane" aria-label="Workspace roles summary">
           <div className="stack-md">
-            <div className="auth-logo-card">
-              <img src={blanketRunLogo} alt="Blanket Run" className="auth-logo-img" />
+            <img
+              src="/blanket-run-logo.png"
+              alt="Blanket Run mascot logo"
+              width={60}
+              height={60}
+              className="auth-logo-mark"
+            />
+            <h2 className="ts-title">Winter relief, one shared ledger</h2>
+            <p>
+              Sign in as an administrator, collection center manager, shelter coordinator, or
+              volunteer driver to act on live inventory and routes.
+            </p>
+            <div style={{ marginTop: '0.25rem' }}>
+              <TeamAvatarCluster
+                names={['admin-1', 'mgr-1', 'coord-1', 'vol-1']}
+                size={38}
+                max={4}
+              />
+            </div>
+          </div>
+          <dl className="auth-facts">
+            <div>
+              <dt>Atomic allocation</dt>
+              <dd>Inventory and demand update together in one transaction.</dd>
             </div>
             <div>
-              <h2>Coordinated Winter Relief</h2>
-              <p>
-                Connecting collection hubs, shelter coordinators, and volunteer drivers with
-                real-time route visibility and verified deliveries.
-              </p>
+              <dt>Race-free pickup claims</dt>
+              <dd>Versioned conditional writes prevent double dispatch.</dd>
             </div>
-            <ul className="auth-role-highlights">
-              <li>
-                <CheckCircle2 size={15} aria-hidden="true" />
-                <span>Dedicated workspaces for all 4 relief roles</span>
-              </li>
-              <li>
-                <CheckCircle2 size={15} aria-hidden="true" />
-                <span>Interactive Leaflet map &amp; conflict-free route claiming</span>
-              </li>
-              <li>
-                <CheckCircle2 size={15} aria-hidden="true" />
-                <span>Live DynamoDB Stream alerts &amp; S3 delivery proof</span>
-              </li>
-            </ul>
-          </div>
-
-          <WinterIllustration />
+          </dl>
         </aside>
 
         <section className="auth-form-pane">
-          <div className="card-header">
-            <div className="card-title-row">
-              <KeyRound size={20} aria-hidden="true" />
-              <h1>Sign In</h1>
-            </div>
-            <span className="env-badge">
-              <ShieldCheck size={12} aria-hidden="true" />
-              {AUTH_MODE === 'cognito' ? 'Amazon Cognito' : 'Local Demo'}
+          <div className="auth-form-header">
+            <h1 className="ts-title">Sign in</h1>
+            <span className="auth-mode-note">
+              {AUTH_MODE === 'cognito' ? 'Amazon Cognito' : 'Local demo mode'}
             </span>
           </div>
 
           {AUTH_MODE === 'cognito' ? (
             <form onSubmit={handleCognitoSubmit} className="stack-md">
               <p className="muted-text">
-                Enter your Blanket Run team credentials to open your role workspace. Your role is
-                verified securely from your Cognito token.
+                Enter your Blanket Run credentials. Your workspace role is verified from your
+                Cognito token.
               </p>
               <label className="field">
                 <span className="field-label-row">
-                  <Mail size={13} aria-hidden="true" /> Email Address
+                  <Mail size={13} aria-hidden="true" /> Email address
                 </span>
                 <input
+                  id="cognito-email"
+                  name="email"
                   type="email"
                   required
                   autoComplete="email"
@@ -170,6 +166,8 @@ export function LoginPage() {
                 </span>
                 <div className="password-input-wrap">
                   <input
+                    id="cognito-password"
+                    name="password"
                     type={showPassword ? 'text' : 'password'}
                     required
                     autoComplete="current-password"
@@ -201,13 +199,13 @@ export function LoginPage() {
                 className="primary-button button-lg"
                 disabled={isSubmitting}
               >
-                {isSubmitting ? 'Signing in...' : 'Sign In to Workspace'}
+                {isSubmitting ? 'Signing in...' : 'Sign in to workspace'}
               </button>
             </form>
           ) : (
             <div className="stack-md">
               <p className="muted-text">
-                Select a role workspace for quick local testing, or enter a custom account below.
+                Choose a role workspace for local testing, or enter a custom account ID below.
               </p>
 
               <div className="quick-login-grid">
@@ -215,30 +213,44 @@ export function LoginPage() {
                   <button
                     key={acct.userId}
                     type="button"
-                    className={`quick-role-btn ${acct.accent}`}
+                    className="quick-role-btn festive-host"
                     disabled={isSubmitting}
                     onClick={() => void signInDev(acct.userId, acct.role)}
                   >
-                    <span className="quick-role-title">{acct.title}</span>
-                    <span className="quick-role-sub">{acct.subtitle}</span>
+                    <FestivePeek seed={acct.userId} compact />
+                    <UserAvatar
+                      name={acct.userId}
+                      role={acct.role}
+                      size={38}
+                      shape="squircle"
+                      interactive
+                    />
+                    <span className="quick-role-copy">
+                      <span className="quick-role-title">{acct.title}</span>
+                      <span className="quick-role-sub">{acct.subtitle}</span>
+                    </span>
                   </button>
                 ))}
               </div>
 
               <form onSubmit={handleDevSubmit} className="inline-form">
                 <div className="form-grid">
-                  <label className="field">
+                  <label className="field" htmlFor="dev-user-id">
                     <span>User ID</span>
                     <input
+                      id="dev-user-id"
+                      name="userId"
                       type="text"
                       required
                       value={userId}
                       onChange={(e) => setUserId(e.target.value)}
                     />
                   </label>
-                  <label className="field">
+                  <label className="field" htmlFor="dev-role">
                     <span>Role</span>
                     <select
+                      id="dev-role"
+                      name="role"
                       value={role}
                       onChange={(e) => setRole(e.target.value as UserRole)}
                     >
@@ -256,7 +268,7 @@ export function LoginPage() {
                   </div>
                 )}
                 <button type="submit" className="secondary-button" disabled={isSubmitting}>
-                  {isSubmitting ? 'Signing in...' : 'Sign In with Custom ID'}
+                  {isSubmitting ? 'Signing in...' : 'Sign in with custom ID'}
                 </button>
               </form>
             </div>
