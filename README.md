@@ -2,7 +2,12 @@
 
 **Blanket Run** is an inventory-consistent winter relief distribution platform for coordinating **blankets, jackets, and sweaters** from community collection centers to high-urgency shelters using volunteer pickup runs.
 
-Built for **Winter Hacks (AWS)** using React 19, TypeScript, Express 5, Amazon DynamoDB (`TransactWriteItems` + Streams), Amazon Cognito, Amazon S3, Amazon CloudWatch, and AWS SAM.
+Built for **Winter Hacks (AWS)** using React 19, TypeScript, Express 5, Leaflet, Amazon DynamoDB (`TransactWriteItems` + Streams), Amazon Cognito, Amazon S3, Amazon CloudWatch, and AWS SAM.
+
+- **Live Demo (AWS Amplify):** https://winter-hacks-aws.amplify.app/
+- **API Health Check:** https://j5yt7kfhf2.execute-api.ap-south-1.amazonaws.com/api/v1/health
+- **AWS Region:** `ap-south-1` (Mumbai)
+- **Judge Login:** Use the dedicated test account credentials provided in the hackathon submission form *(do not commit passwords to the repository)*.
 
 ---
 
@@ -47,7 +52,7 @@ flowchart LR
 ## 3. Local Setup & Docker Commands
 
 ### Prerequisites
-- Node.js 22+ & npm
+- Node.js 22+ *(26 recommended; matches Docker & Lambda runtime)* & npm
 - Docker Desktop (with Docker Compose v2)
 
 ### Quick Start (Docker Compose)
@@ -181,6 +186,7 @@ sam deploy --guided
 | Cancel / reassign uncollected pickups | Yes | — | — | — |
 | View open pickups / claim / collect / deliver | View | — | — | Yes (own claimed) |
 | Upload delivery proof (S3 pre-signed) | Yes | — | — | Owning volunteer (`COLLECTED`) |
+| View delivery proof (S3 pre-signed) | Yes | Assigned only | Assigned only | Own claimed |
 | Confirm shelter delivery receipt | Yes | — | Assigned only | — |
 | View analytics & audit logs | Yes | — | — | — |
 | View & mark own/role notifications read | Yes | Yes | Yes | Yes |
@@ -193,19 +199,24 @@ sam deploy --guided
 - **Inventory Accounting Invariant:** `totalReceived === availableQty + reservedQty + inTransitQty + distributedQty + writtenOffQty`, all strictly non-negative integers.
 - **Collected-Stock Protection:** Pickups in `COLLECTED` or `DELIVERED` status cannot be cancelled or reallocated when shelter demand drops (`OVER_ALLOCATED` alerts surface instead).
 - **Security Hardening:**
-  - Server-side RBAC + resource-scoping (`managerIds`, `coordinatorIds`, `volunteerId`) on all reads & mutations.
+  - Server-side RBAC + resource-scoping (`managerIds`, `coordinatorIds`, `volunteerId`) on all reads & mutations; `VOLUNTEER` list responses omit `managerIds`/`coordinatorIds`.
+  - Demand status distinguishes `ALLOCATED` (committed, awaiting delivery) from `FULFILLED` (delivered), and `confirm-receipt` rejects duplicate confirmations (`409`).
+  - S3 evidence uploads require `HeadObject` verification, strict UUID object keys, TLS-only bucket policy, and `attachment` disposition for PDFs.
   - `AUTH_MODE=dev` is strictly rejected by Zod when `NODE_ENV=production`.
   - Cognito verifier checks signature, issuer, `token_use='id'`, expiration, client ID, role group, and disabled status (`Enabled`).
-  - Sliding-window rate limiting on auth & API routes, Helmet security headers, 100KB JSON body cap, and structured request-ID logging without secrets/PII.
+  - Sliding-window rate limiting on auth & API routes (paired with API Gateway stage throttling), Helmet security headers, 100KB JSON body cap, `400` on malformed JSON, redacted public `/health/db`, and structured request-ID logging without secrets/PII.
   - Idempotency keys (`IDEM#<actorId>#<key>`) stored atomically in `TransactWriteItems` with canonical request hashing and concurrent-retry replay resolution.
 
 ### Known Limitations
 - In local Docker mode without AWS S3, Proof of Delivery S3 uploads report `S3 disabled in local mode` and do not block delivery completion; S3 upload/view URLs require deploying the SAM stack or configuring `EVIDENCE_BUCKET_NAME`.
-- Rate limiting uses per-process sliding windows (suitable for single-node/warm Lambda containers; for strict global multi-region throttling, pair with API Gateway stage throttling).
+- Rate limiting uses per-process sliding windows paired with API Gateway `$default` stage throttling (`100` burst / `50` req/s).
+- New AWS accounts in `ap-south-1` default to a Lambda `ConcurrentExecutions` quota of `10`, so an unthrottled 50-request simultaneous claim burst can return `503` throttles alongside `409` conflicts until a Service Quota increase is approved (zero double-claims occur).
 
 ---
 
 ## 9. Judge Demonstration Sequence (5-Minute Walkthrough)
+
+> **Live site vs. local Docker:** On the live Amplify URL (`AUTH_MODE=cognito`), sign in using the dedicated Cognito judge accounts shared in the submission form. In local Docker (`AUTH_MODE=dev`), use the one-click quick-login buttons (`admin-1`, `mgr-1`, `coord-1`, `vol-1`).
 
 Prepare local environment cleanly:
 ```powershell
@@ -224,4 +235,12 @@ npm run db:init; npm run seed:demo
 6. **Collection & Delivery (`vol-1` → `coord-1`):** Volunteer confirms **Collection** (`reservedQty` → `inTransitQty`) and **Delivery** (`inTransitQty` → `distributedQty`); Coordinator views incoming delivery and clicks **Confirm Receipt**.
 7. **Intelligent Reallocation (`coord-1` → `admin-1`):** Coordinator lowers demand below allocated qty → `OVER_ALLOCATED` alert + Admin notification appears → Admin opens **Intelligent Reallocation Recommendations** and clicks **Approve & Reallocate** to atomically move/split excess `OPEN` stock to an unmet shelter.
 8. **Analytics, Notifications & Audit Log (`admin-1`):** Show the **Alerts** bell (unread badge + mark read), **Operations Analytics & Fulfillment** charts/filters, and **Immutable Operations Audit Log**.
-9. **Concurrency & Idempotency Proof (Terminal):** Run `npm test` in `backend/` to show all 48+ automated tests passing, including the **50-volunteer simultaneous claim race** (1 wins, 49 get `409 Conflict`), dual-admin stock allocation race, and concurrent idempotency retry replay.
+9. **Concurrency & Idempotency Proof (Terminal):** Run `npm test` in `backend/` to execute all 14 automated test files, including the **50-volunteer simultaneous claim race** (1 wins, 49 get `409 Conflict`), dual-admin stock allocation race, and concurrent idempotency retry replay.
+
+---
+
+## 10. Documentation
+
+- [start.md](start.md) — Quick start for Docker Compose
+- [docs/deployment-guide.md](docs/deployment-guide.md) — AWS SAM + Amplify deployment runbook
+- [docs/architecture.md](docs/architecture.md) · [docs/database-schema.md](docs/database-schema.md) · [docs/api-contract.md](docs/api-contract.md) · [docs/testing-strategy.md](docs/testing-strategy.md)
