@@ -11,6 +11,8 @@
     "format": "prettier --write ."
   },
   "dependencies": {
+    "@fontsource-variable/geist": "^5.3.1",
+    "@fontsource-variable/geist-mono": "^5.3.1",
     "@tanstack/react-query": "^5.90.0",
     "@types/leaflet": "^1.9.23",
     "@winkfold/avatars": "^2.5.0",
