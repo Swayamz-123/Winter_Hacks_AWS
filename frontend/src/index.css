@@ -3032,15 +3032,15 @@ textarea:focus {
   filter: drop-shadow(0 8px 18px rgba(7, 22, 19, 0.35));
 }
 
-/* Balanced 3-zone header: Brand | Segmented Nav Pill | Utility Actions */
+/* Balanced 2-zone header: Brand | Utility Actions */
 .public-header {
   height: 64px;
 }
 
 .public-header-inner {
-  display: grid;
-  grid-template-columns: 1fr auto 1fr;
+  display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 16px;
 }
 

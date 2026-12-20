@@ -101,21 +101,6 @@ function PublicLayout({ children }: { children: ReactNode }) {
         <div className="public-header-inner">
           <BrandMark inverse={useDarkNav} onClick={handleBrandClick} />
 
-          <div className="nav-pill-group" role="navigation" aria-label="Primary navigation">
-            <Link
-              to="/"
-              className={`nav-link ${location.pathname === '/' ? 'nav-link-active' : ''}`}
-            >
-              Overview
-            </Link>
-            <Link
-              to="/status"
-              className={`nav-link ${location.pathname === '/status' ? 'nav-link-active' : ''}`}
-            >
-              Status
-            </Link>
-          </div>
-
           <div className="public-nav-actions">
             <button
               type="button"
@@ -289,11 +274,13 @@ function WorkspaceLayout({ children }: { children: ReactNode }) {
               <span>Home</span>
             </span>
           </Link>
-          <Link to="/status" className="sidebar-link" onClick={() => setSidebarOpen(false)}>
-            <span className="sidebar-link-inner">
-              <span>Service Status</span>
-            </span>
-          </Link>
+          {user.role === 'ADMIN' && (
+            <Link to="/status" className="sidebar-link" onClick={() => setSidebarOpen(false)}>
+              <span className="sidebar-link-inner">
+                <span>Service Status</span>
+              </span>
+            </Link>
+          )}
         </nav>
 
         <div className="sidebar-footer">

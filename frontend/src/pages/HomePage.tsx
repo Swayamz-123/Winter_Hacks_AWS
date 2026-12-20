@@ -243,22 +243,6 @@ export function HomePage() {
               <FestivePeek kind="gift" slot="right" seed="hero-cta" compact />
               <span>{user ? 'Open workspace' : 'Sign in'}</span>
             </Link>
-            <Link className="home-inline-link" to="/status">
-              Service status
-            </Link>
-            <span className="home-live-status" role="status">
-              <span
-                className={`sync-dot ${isError ? 'sync-dot-err' : data ? 'sync-dot-ok' : ''}`}
-                aria-hidden="true"
-              />
-              <span>
-                {isLoading
-                  ? 'Checking service…'
-                  : isError
-                    ? 'API offline locally'
-                    : `${data?.service ?? 'API'} · ${data?.status ?? 'healthy'}`}
-              </span>
-            </span>
           </div>
         </section>
 
@@ -756,9 +740,6 @@ export function HomePage() {
               <Link className="ts-button ts-button-warm festive-host" to={user ? '/dashboard' : '/login'}>
                 <FestivePeek kind="cap" slot="right" seed="closing-cta" compact />
                 <span>{user ? 'Open workspace' : 'Sign in'}</span>
-              </Link>
-              <Link className="home-inline-link" to="/status">
-                Check service health
               </Link>
             </div>
           </div>
