@@ -1,8 +1,8 @@
 import { Eye, EyeOff, Lock, Mail } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { FestivePeek } from '../components/HolidayCheer';
-import { TeamAvatarCluster, UserAvatar } from '../components/UserAvatar';
+import { FestivePeek, SnowLayer } from '../components/HolidayCheer';
+import { UserAvatar } from '../components/UserAvatar';
 import { useAuth } from '../features/auth/AuthContext';
 import { AUTH_MODE } from '../features/auth/authService';
 import { ApiError } from '../services/apiClient';
@@ -16,25 +16,25 @@ const QUICK_ACCOUNTS: Array<{
 }> = [
   {
     title: 'Administrator',
-    subtitle: 'Hubs, allocations, and audit log',
+    subtitle: 'Network, allocations & audit',
     userId: 'admin-1',
     role: 'ADMIN',
   },
   {
     title: 'Center Manager',
-    subtitle: 'Donations and hub inventory',
+    subtitle: 'Stock intake & write-offs',
     userId: 'mgr-1',
     role: 'CENTER_MANAGER',
   },
   {
     title: 'Shelter Coordinator',
-    subtitle: 'Demand quantities and receipts',
+    subtitle: 'Needs & receipt verification',
     userId: 'coord-1',
     role: 'SHELTER_COORDINATOR',
   },
   {
     title: 'Volunteer Driver',
-    subtitle: 'Open pickups and delivery proof',
+    subtitle: 'Open pickups & delivery proof',
     userId: 'vol-1',
     role: 'VOLUNTEER',
   },
@@ -97,43 +97,43 @@ export function LoginPage() {
   return (
     <div className="page-container narrow-container">
       <div className="auth-split-layout">
-        <aside className="auth-brand-pane" aria-label="Workspace roles summary">
+        <aside className="auth-brand-pane" aria-label="Workspace overview">
+          <SnowLayer variant="dark" positioning="absolute" count={42} />
+
           <div className="stack-md">
             <img
               src="/blanket-run-logo.png"
-              alt="Blanket Run mascot logo"
-              width={60}
-              height={60}
+              alt="Blanket Run logo"
+              width={44}
+              height={44}
               className="auth-logo-mark"
             />
-            <h2 className="ts-title">Winter relief, one shared ledger</h2>
+            <h2>Warmth, where it&apos;s needed.</h2>
             <p>
               Sign in as an administrator, collection center manager, shelter coordinator, or
-              volunteer driver to act on live inventory and routes.
+              volunteer driver to act on live inventory and delivery routes.
             </p>
-            <div style={{ marginTop: '0.25rem' }}>
-              <TeamAvatarCluster
-                names={['admin-1', 'mgr-1', 'coord-1', 'vol-1']}
-                size={38}
-                max={4}
-              />
-            </div>
           </div>
+
           <dl className="auth-facts">
             <div>
-              <dt>Atomic allocation</dt>
-              <dd>Inventory and demand update together in one transaction.</dd>
+              <dt>Atomic inventory allocation</dt>
+              <dd>Stock counts and shelter demand update together in one transaction.</dd>
             </div>
             <div>
               <dt>Race-free pickup claims</dt>
-              <dd>Versioned conditional writes prevent double dispatch.</dd>
+              <dd>Versioned conditional writes prevent duplicate volunteer dispatch.</dd>
+            </div>
+            <div>
+              <dt>Verified delivery receipts</dt>
+              <dd>Private presigned S3 proof links backed by audit logging.</dd>
             </div>
           </dl>
         </aside>
 
         <section className="auth-form-pane">
           <div className="auth-form-header">
-            <h1 className="ts-title">Sign in</h1>
+            <h1 className="page-title">Sign in</h1>
             <span className="auth-mode-note">
               {AUTH_MODE === 'cognito' ? 'Amazon Cognito' : 'Local demo mode'}
             </span>
@@ -205,7 +205,7 @@ export function LoginPage() {
           ) : (
             <div className="stack-md">
               <p className="muted-text">
-                Choose a role workspace for local testing, or enter a custom account ID below.
+                Select a demo role workspace for local testing, or enter a custom account ID.
               </p>
 
               <div className="quick-login-grid">
@@ -218,13 +218,7 @@ export function LoginPage() {
                     onClick={() => void signInDev(acct.userId, acct.role)}
                   >
                     <FestivePeek seed={acct.userId} compact />
-                    <UserAvatar
-                      name={acct.userId}
-                      role={acct.role}
-                      size={38}
-                      shape="squircle"
-                      interactive
-                    />
+                    <UserAvatar name={acct.userId} role={acct.role} size={34} shape="squircle" />
                     <span className="quick-role-copy">
                       <span className="quick-role-title">{acct.title}</span>
                       <span className="quick-role-sub">{acct.subtitle}</span>
