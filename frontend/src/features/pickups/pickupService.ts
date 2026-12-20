@@ -118,7 +118,11 @@ export async function uploadEvidenceFileToS3(
   file: File,
   requiredHeaders: { 'Content-Type': string },
 ): Promise<void> {
-  const res = await fetch(uploadUrl, {
+  const targetUrl =
+    import.meta.env.DEV && import.meta.env.VITE_USE_S3_PROXY === 'true'
+      ? `/__s3-proxy?url=${encodeURIComponent(uploadUrl)}`
+      : uploadUrl;
+  const res = await fetch(targetUrl, {
     method: 'PUT',
     headers: requiredHeaders,
     body: file,
