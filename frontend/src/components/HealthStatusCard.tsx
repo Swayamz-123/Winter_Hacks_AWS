@@ -7,15 +7,15 @@ export function HealthStatusCard() {
 
   return (
     <section className="card stack-md festive-host" aria-label="Service health status">
-      <FestivePeek kind="gift" slot="right" />
+      <FestivePeek kind="gift" slot="right" seed="status-card" />
       <div className="card-header">
         <div>
           <h2>Platform availability</h2>
-          <p className="muted-text">Checks the live API health endpoint.</p>
+          <p className="muted-text">Live check against the Blanket Run API health endpoint.</p>
         </div>
         <button
           type="button"
-          className="ghost-button"
+          className="refresh-button"
           onClick={() => void refetch()}
           disabled={isFetching}
         >
@@ -57,7 +57,7 @@ export function HealthStatusCard() {
       )}
 
       <div className="table-wrap">
-        <table className="editorial-table">
+        <table className="data-table">
           <thead>
             <tr>
               <th scope="col">Component</th>
@@ -82,7 +82,7 @@ export function HealthStatusCard() {
             </tr>
             <tr>
               <td><strong>Cognito + Private S3</strong></td>
-              <td>Role-based JWT auth and presigned proof links</td>
+              <td>Role-based JWT auth and presigned proof URLs</td>
               <td><span className="status-badge badge-purple">Protected</span></td>
             </tr>
           </tbody>
