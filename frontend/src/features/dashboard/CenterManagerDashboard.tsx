@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { Building2, Package, Truck } from 'lucide-react';
 import { useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { EmptyState, ErrorState, SkeletonMetrics, SkeletonRows } from '../../components/FeedbackStates';
 import { MetricCard } from '../../components/MetricCard';
 import { StatusBadge } from '../../components/StatusBadge';
@@ -13,8 +14,15 @@ import { InventoryPanel } from '../inventory/InventoryPanel';
 import { listCenterInventory } from '../inventory/inventoryService';
 import { listCenterPickups } from '../pickups/pickupService';
 
+type CenterTab = 'overview' | 'inventory' | 'pickups';
+const VALID_TABS = new Set<CenterTab>(['overview', 'inventory', 'pickups']);
+
 export function CenterManagerDashboard() {
   const { user } = useAuth();
+  const [searchParams] = useSearchParams();
+  const rawTab = searchParams.get('tab') as CenterTab | null;
+  const activeTab: CenterTab = rawTab && VALID_TABS.has(rawTab) ? rawTab : 'overview';
+
   const [regionInput, setRegionInput] = useState('default');
   const region = useDebouncedValue(regionInput.trim() || 'default', 300);
   const [selectedCenterId, setSelectedCenterId] = useState('');
@@ -55,14 +63,23 @@ export function CenterManagerDashboard() {
   const totalTransit = inventoryRows.reduce((s, r) => s + r.inTransitQty, 0);
   const totalDist = inventoryRows.reduce((s, r) => s + r.distributedQty, 0);
 
+  const showMetrics = activeTab === 'overview';
+  const showInventory = activeTab === 'overview' || activeTab === 'inventory';
+  const showPickups = activeTab === 'overview' || activeTab === 'pickups';
+
   return (
     <div className="stack-lg">
       <div className="dashboard-toolbar">
         <div>
-          <h1 className="ts-title">Collection center</h1>
+          <h1 className="page-title">
+            {activeTab === 'inventory'
+              ? 'Inventory management'
+              : activeTab === 'pickups'
+                ? 'Outgoing pickups'
+                : 'Collection center'}
+          </h1>
           <p className="muted-text">
-            Log incoming donations, manage write-offs safely, and monitor outgoing volunteer
-            pickups.
+            Log incoming donations, manage safe write-offs, and monitor outgoing volunteer runs.
           </p>
         </div>
         <div className="inline-controls">
@@ -106,102 +123,105 @@ export function CenterManagerDashboard() {
       ) : !activeCenter ? (
         <section className="card">
           <EmptyState
-            icon={<Building2 size={28} />}
+            icon={<Building2 size={24} />}
             title="No collection centers assigned"
             description={`Your account is not linked to a center in region "${region}". Ask an administrator to assign you to a hub.`}
           />
         </section>
       ) : (
         <>
-          <div className="metrics-grid tabular-nums">
-            <MetricCard
-              label="Available Stock"
-              value={totalAvail}
-              tone="success"
-              icon={<Package size={16} aria-hidden="true" />}
-            />
-            <MetricCard label="Reserved" value={totalReserved} tone="warning" hint="Awaiting pickup" />
-            <MetricCard label="In Transit" value={totalTransit} tone="warning" hint="Collected" />
-            <MetricCard label="Delivered" value={totalDist} tone="success" />
-          </div>
-
-          <InventoryPanel
-            key={activeCenter.centerId}
-            centerId={activeCenter.centerId}
-            centerName={activeCenter.name}
-            canMutate
-          />
-
-          <section className="card stack-sm">
-            <div className="card-title-row">
-              <Truck size={18} aria-hidden="true" />
-              <h2>Outgoing Pickups — {activeCenter.name}</h2>
+          {showMetrics && (
+            <div className="metrics-grid tabular-nums">
+              <MetricCard
+                label="Available Stock"
+                value={totalAvail}
+                hint="Ready to allocate"
+                icon={<Package size={15} aria-hidden="true" />}
+              />
+              <MetricCard label="Reserved" value={totalReserved} tone="warning" hint="Awaiting pickup" />
+              <MetricCard label="In Transit" value={totalTransit} hint="Collected" />
+              <MetricCard label="Delivered" value={totalDist} tone="success" />
             </div>
+          )}
 
-            {pickupsQuery.isError ? (
-              <ErrorState
-                title="Unable to load outgoing pickups"
-                message={pickupsQuery.error instanceof Error ? pickupsQuery.error.message : undefined}
-                onRetry={() => void pickupsQuery.refetch()}
-              />
-            ) : pickupsQuery.isLoading ? (
-              <SkeletonRows rows={3} />
-            ) : outgoingPickups.length === 0 ? (
-              <EmptyState
-                icon={<Truck size={26} />}
-                title="No outgoing pickups yet"
-                description="Reserved bundles appear here once an administrator confirms a dispatch match."
-              />
-            ) : (
-              <div className="table-wrap">
-                <table className="data-table">
-                  <thead>
-                    <tr>
-                      <th scope="col">Pickup</th>
-                      <th scope="col">Bundle</th>
-                      <th scope="col">Destination Shelter</th>
-                      <th scope="col">Volunteer</th>
-                      <th scope="col">Status</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {outgoingPickups.map((p) => (
-                      <tr key={p.pickupId}>
-                        <td>
-                          <code>{p.pickupId.slice(0, 8)}</code>
-                        </td>
-                        <td className="tabular-nums">
-                          <strong>
-                            {p.quantity} {p.itemType}
-                          </strong>
-                        </td>
-                        <td>
-                          {p.shelter?.name ? (
-                            <strong>{p.shelter.name}</strong>
-                          ) : (
-                            <code>{p.shelterId.slice(0, 8)}</code>
-                          )}
-                        </td>
-                        <td>
-                          {p.volunteerId ? (
-                            <span className="actor-chip">
-                              <UserAvatar name={p.volunteerId} role="VOLUNTEER" size={22} />
-                              <code>{p.volunteerId.slice(0, 10)}…</code>
-                            </span>
-                          ) : (
-                            <span className="muted-text">Unassigned</span>
-                          )}
-                        </td>
-                        <td>
-                          <StatusBadge status={p.status} />
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+          {showInventory && (
+            <InventoryPanel
+              key={activeCenter.centerId}
+              centerId={activeCenter.centerId}
+              centerName={activeCenter.name}
+              canMutate
+            />
+          )}
+
+          {showPickups && (
+            <section className="card stack-md">
+              <div className="card-title-row">
+                <Truck size={17} aria-hidden="true" />
+                <h2>Outgoing pickups — {activeCenter.name}</h2>
               </div>
-            )}
-          </section>
+
+              {pickupsQuery.isError ? (
+                <ErrorState
+                  title="Unable to load outgoing pickups"
+                  message={pickupsQuery.error instanceof Error ? pickupsQuery.error.message : undefined}
+                  onRetry={() => void pickupsQuery.refetch()}
+                />
+              ) : pickupsQuery.isLoading ? (
+                <SkeletonRows rows={3} />
+              ) : outgoingPickups.length === 0 ? (
+                <EmptyState
+                  icon={<Truck size={22} />}
+                  title="No outgoing pickups yet"
+                  description="Reserved bundles appear here once an administrator confirms a dispatch match."
+                />
+              ) : (
+                <div className="table-wrap">
+                  <table className="data-table">
+                    <thead>
+                      <tr>
+                        <th scope="col">Pickup</th>
+                        <th scope="col">Bundle</th>
+                        <th scope="col">Destination Shelter</th>
+                        <th scope="col">Volunteer</th>
+                        <th scope="col">Status</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {outgoingPickups.map((p) => (
+                        <tr key={p.pickupId}>
+                          <td><code>{p.pickupId.slice(0, 8)}</code></td>
+                          <td className="tabular-nums">
+                            <span className="item-category-chip">
+                              <span className={`item-dot item-dot-${p.itemType}`} />
+                              <strong>{p.quantity}</strong> {p.itemType}
+                            </span>
+                          </td>
+                          <td>
+                            {p.shelter?.name ? (
+                              <strong>{p.shelter.name}</strong>
+                            ) : (
+                              <code>{p.shelterId.slice(0, 8)}</code>
+                            )}
+                          </td>
+                          <td>
+                            {p.volunteerId ? (
+                              <span className="actor-chip">
+                                <UserAvatar name={p.volunteerId} role="VOLUNTEER" size={22} />
+                                <code>{p.volunteerId.slice(0, 10)}</code>
+                              </span>
+                            ) : (
+                              <span className="muted-text">Unassigned</span>
+                            )}
+                          </td>
+                          <td><StatusBadge status={p.status} /></td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </section>
+          )}
         </>
       )}
     </div>
