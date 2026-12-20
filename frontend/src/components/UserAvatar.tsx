@@ -2,11 +2,11 @@ import Avatar, { AvatarGroup, type AvatarProps } from '@winkfold/avatars';
 import type { UserRole } from '../types/domain';
 
 const BLANKET_RUN_AVATAR_PALETTE = [
-  '#132338',
-  '#0f766e',
-  '#d97706',
-  '#2d4d6e',
-  '#cbdcf0',
+  '#173D37',
+  '#34796C',
+  '#D99551',
+  '#25805A',
+  '#D8E4DD',
 ] as const;
 
 const ROLE_VARIANT_MAP: Record<UserRole | string, AvatarProps['variant']> = {
@@ -74,7 +74,7 @@ export function TeamAvatarCluster({
       max={max}
       avoidDuplicates
       interactive={interactive}
-      ringColor="#ffffff"
+      ringColor="#FFFFFF"
       ringWidth={2}
     />
   );

@@ -1,16 +1,16 @@
 .home-flow-page {
-  --ink: #132338;
-  --paper: #f5f7f9;
+  --ink: #202b2a;
+  --paper: #f5f6f3;
   --surface: #ffffff;
-  --mark: #0f766e;
-  --warm: #d97706;
-  --warm-soft: #fff4e2;
-  --line: #d6e1ec;
-  --line-strong: #b8c9d9;
-  --muted: #4b5f73;
+  --mark: #34796c;
+  --warm: #d99551;
+  --warm-soft: #faf0e4;
+  --line: #e1e7e1;
+  --line-strong: #c7d1c8;
+  --muted: #69766f;
   color: var(--ink);
   background-color: var(--paper);
-  font-family: 'Public Sans', system-ui, -apple-system, sans-serif;
+  font-family: var(--font-sans);
 }
 
 /* ----------------------------------------------------------------------------
@@ -44,7 +44,7 @@
   grid-area: title;
   overflow-wrap: anywhere;
   text-wrap: balance;
-  font-family: 'Public Sans', system-ui, sans-serif;
+  font-family: var(--font-sans);
   font-size: clamp(2.1rem, 5.6vw, 6.4rem);
   font-weight: 630;
   letter-spacing: -0.022em;
@@ -200,7 +200,7 @@
 
 /* Taste Skill tactile `.ts-button` */
 .ts-button {
-  --ts-fill: var(--button-color, var(--ink, #132338));
+  --ts-fill: var(--button-color, var(--forest, #173d37));
   --ts-label: var(--button-text, #ffffff);
   display: inline-flex;
   align-items: center;
@@ -250,7 +250,7 @@
 }
 
 .ts-button-teal {
-  --button-color: #0f766e;
+  --button-color: #173d37;
   --button-text: #ffffff;
 }
 
@@ -385,7 +385,7 @@
 }
 
 .ts-flow>*>.heading {
-  font-family: 'Public Sans', system-ui, sans-serif;
+  font-family: var(--font-sans);
   font-weight: 620;
   font-size: clamp(1.55rem, 3vw, 3.25rem);
   letter-spacing: -0.022em;
