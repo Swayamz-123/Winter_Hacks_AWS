@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { FestivePeek } from '../components/HolidayCheer';
+import { FestivePeek, SnowLayer } from '../components/HolidayCheer';
 import { TeamAvatarCluster, UserAvatar } from '../components/UserAvatar';
+import { WinterHorizon } from '../components/WinterHorizon';
 import { useAuth } from '../features/auth/AuthContext';
 import { useHealthCheck } from '../hooks/useHealthCheck';
 import { ITEM_TYPES, type ItemType, type UserRole } from '../types/domain';
@@ -166,79 +167,105 @@ export function HomePage() {
 
   return (
     <div className="home-flow-page">
-      {/* Section 1: Opening (`.ts-exploded`) */}
-      <section className="ts-exploded" aria-label="Blanket Run overview">
-        <div className="work" role="group" aria-label="Winter relief workflow stages">
-          {ASSEMBLY_PARTS.map((part) => {
-            const isActive = part.id === selectedStage;
-            return (
-              <button
-                key={part.id}
-                type="button"
-                className={`exploded-part ${part.stageClass} festive-host`}
-                data-active={isActive}
-                data-stage={part.id}
-                aria-pressed={isActive}
-                onClick={() => setSelectedStage(part.id)}
-              >
-                <FestivePeek seed={part.id} compact />
-                <div className="exploded-part-head">
-                  <span className="exploded-part-role">{part.roleLabel}</span>
-                  <UserAvatar
-                    name={part.avatarSeed}
-                    role={part.role}
-                    size={36}
-                    shape="squircle"
-                    interactive
-                  />
-                </div>
-                <div>
-                  <h2 className="exploded-part-title">{part.title}</h2>
-                  <p className="exploded-part-metric">{part.metric}</p>
-                </div>
-                <div className="exploded-part-foot">
-                  <span className="exploded-join-seam">
-                    <span className="exploded-join-dot" aria-hidden="true" />
-                    <span>{part.joinText}</span>
-                  </span>
-                </div>
-              </button>
-            );
-          })}
-        </div>
-
-        <h1 className="title">Warmth, where it is needed.</h1>
-
-        <p className="context">
-          Coordinate winter relief inventory, distance-scored shelter matching, and conflict-free
-          volunteer deliveries. Selected stage: <strong>{activePart.title}</strong>.
-        </p>
-
-        <div className="action">
-          <Link className="ts-button festive-host" to={user ? '/dashboard' : '/login'}>
-            <FestivePeek kind="gift" slot="right" compact />
-            <span>{user ? 'Open workspace' : 'Sign in'}</span>
-          </Link>
-          <Link className="home-inline-link" to="/status">
-            Service status
-          </Link>
-          <span className="home-live-status" role="status">
-            <span
-              className={`status-dot ${isError ? 'status-dot-err' : data ? 'status-dot-ok' : ''}`}
-              aria-hidden="true"
-            />
-            <span>
-              {isLoading
-                ? 'Checking service…'
-                : isError
-                  ? 'API offline locally'
-                  : `${data?.service ?? 'API'} · ${data?.status ?? 'healthy'}`}
+      {/* Section 1: Original Exploded 4-Stage Opening inside Deep Evergreen Snow Sky */}
+      <div className="ts-hero-forest">
+        <SnowLayer variant="dark" positioning="absolute" count={78} />
+        <section className="ts-exploded" aria-label="Blanket Run overview">
+          <div className="hero-top-meta">
+            <span className="hero-eyebrow">AWS Winter Hacks 2026 · Winter Relief Logistics</span>
+            <span className="hero-top-hint mono">
+              Click a stage · Hover any card for a winter surprise
             </span>
-          </span>
-        </div>
-      </section>
+          </div>
 
-      {/* Sections 2–8: Story Flow (`.ts-flow`) */}
+          <div className="work hero-work-connected" role="group" aria-label="Winter relief workflow stages">
+            <div className="hero-route-thread" aria-hidden="true" />
+            {ASSEMBLY_PARTS.map((part) => {
+              const isActive = part.id === selectedStage;
+              return (
+                <button
+                  key={part.id}
+                  type="button"
+                  className={`exploded-part ${part.stageClass} festive-host`}
+                  data-active={isActive}
+                  data-stage={part.id}
+                  aria-pressed={isActive}
+                  onClick={() => setSelectedStage(part.id)}
+                >
+                  <FestivePeek seed={part.id} compact />
+                  <div className="exploded-part-head">
+                    <span className="exploded-part-role">{part.roleLabel}</span>
+                    <UserAvatar
+                      name={part.avatarSeed}
+                      role={part.role}
+                      size={36}
+                      shape="squircle"
+                      interactive
+                    />
+                  </div>
+                  <div>
+                    <h2 className="exploded-part-title">{part.title}</h2>
+                    <p className="exploded-part-metric">{part.metric}</p>
+                  </div>
+                  <div className="exploded-part-foot">
+                    <span className="exploded-join-seam">
+                      <span className="exploded-join-dot" aria-hidden="true" />
+                      <span>{part.joinText}</span>
+                    </span>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+
+          <aside className="hero-problem-note" aria-label="Core problems solved">
+            <span className="hero-problem-label mono">Why it matters</span>
+            <p>
+              Winter drives fail when spreadsheets collide — double-claimed pickups, silent
+              over-allocation, and blind dispatch.
+            </p>
+            <div className="hero-invariant-pills mono">
+              <span>0 double claims</span>
+              <span>Balanced ledger</span>
+              <span>S3 proof</span>
+            </div>
+          </aside>
+
+          <h1 className="title">Warmth, where it is needed.</h1>
+
+          <p className="context">
+            Coordinate winter relief inventory, distance-scored shelter matching, and conflict-free
+            volunteer deliveries. Selected stage: <strong>{activePart.title}</strong>.
+          </p>
+
+          <div className="action">
+            <Link className="ts-button festive-host" to={user ? '/dashboard' : '/login'}>
+              <FestivePeek kind="gift" slot="right" seed="hero-cta" compact />
+              <span>{user ? 'Open workspace' : 'Sign in'}</span>
+            </Link>
+            <Link className="home-inline-link" to="/status">
+              Service status
+            </Link>
+            <span className="home-live-status" role="status">
+              <span
+                className={`sync-dot ${isError ? 'sync-dot-err' : data ? 'sync-dot-ok' : ''}`}
+                aria-hidden="true"
+              />
+              <span>
+                {isLoading
+                  ? 'Checking service…'
+                  : isError
+                    ? 'API offline locally'
+                    : `${data?.service ?? 'API'} · ${data?.status ?? 'healthy'}`}
+              </span>
+            </span>
+          </div>
+        </section>
+
+        <WinterHorizon bottomColor="#F5F6F3" />
+      </div>
+
+      {/* Sections 2–8: Original Story Flow (`.ts-flow`) re-themed in Warm Linen + Evergreen */}
       <div className="ts-flow">
         {/* Section 2: Problem (`piece-2`) */}
         <div className="piece-2">
@@ -271,7 +298,7 @@ export function HomePage() {
           </p>
 
           <div className="other flow-panel festive-host">
-            <FestivePeek kind="gift" slot="right" />
+            <FestivePeek kind="gift" slot="right" seed="match-panel" />
             <span className="sample-tag">Sample · After Haversine match</span>
             <div className="seam-view-head">
               <h2 className="seam-view-title">Scored pickup route</h2>
@@ -302,12 +329,19 @@ export function HomePage() {
 
         {/* Section 3: Interactive Workbench (`piece-3`) */}
         <section className="piece-3" aria-labelledby="workbench-heading">
+          <div className="flow-editorial-note">
+            <span className="flow-note-kicker mono">Problem in practice</span>
+            <p>
+              Manual spreadsheets cannot reconcile urgent P1 shelter spikes against partial depot
+              stock in real time. Slide the quantity below to preview an atomic match.
+            </p>
+          </div>
           <h2 id="workbench-heading" className="heading">
             Test an allocation match
           </h2>
 
           <div className="work flow-panel festive-host">
-            <FestivePeek kind="cap" slot="left" />
+            <FestivePeek kind="cap" slot="left" seed="workbench" />
             <span className="sample-tag">Sample simulation · North Depot to Ridgeview Shelter</span>
             <div className="workbench-grid">
               <div className="workbench-controls">
@@ -415,12 +449,16 @@ export function HomePage() {
               {user ? 'Open live allocations' : 'Sign in to allocate'}
             </Link>
           </div>
+          <p className="flow-helper-right">
+            Every confirmed match reserves stock inside one DynamoDB transaction and opens an
+            assignable pickup ticket.
+          </p>
         </section>
 
         {/* Section 4: Precision (`piece-4`) */}
         <div className="piece-4">
           <div className="work flow-panel festive-host">
-            <FestivePeek kind="gift" slot="center" />
+            <FestivePeek kind="gift" slot="center" seed="precision" />
             <span className="sample-tag">Sample batch · 40 blankets across four counters</span>
             <div className="choice-pill-group" style={{ marginBottom: '1rem' }}>
               {BATCH_STEPS.map((step, index) => (
@@ -522,6 +560,36 @@ export function HomePage() {
             What happens when two volunteers claim the same pickup at once?
           </h2>
 
+          <div className="race-diagram-card">
+            <span className="sample-tag" style={{ marginBottom: 0 }}>
+              DynamoDB conditional write · Optimistic locking
+            </span>
+            <div className="race-flow-row">
+              <div className="race-node">
+                <strong className="mono">PICKUP v1</strong>
+                <span>Status: OPEN</span>
+              </div>
+              <span className="race-arrow" aria-hidden="true">
+                →
+              </span>
+              <div className="race-outcomes">
+                <div className="race-pill race-pill-ok mono">
+                  Vol A · 200 · Claimed (v2)
+                </div>
+                <div className="race-pill race-pill-err mono">
+                  Vol B · 409 · Version mismatch
+                </div>
+              </div>
+            </div>
+            <pre className="race-code-snippet mono" aria-label="DynamoDB condition expression">
+              <code>{`ConditionExpression:\n  "#status = :open AND version = :expectedVersion"`}</code>
+            </pre>
+            <div className="race-proof-strip mono">
+              <span>50-claim test: 1 wins / 49 get 409</span>
+              <span>24h idempotency TTL</span>
+            </div>
+          </div>
+
           <div className="context">
             <p>
               Every pickup stores a version number and status precondition. Only the first
@@ -530,7 +598,7 @@ export function HomePage() {
             </p>
 
             <div className="conflict-preview-card festive-host">
-              <FestivePeek kind="cap" slot="right" compact />
+              <FestivePeek kind="cap" slot="right" seed="conflict-card" compact />
               <span className="sample-tag" style={{ marginBottom: 0 }}>
                 Sample conflict check · Pickup v1
               </span>
@@ -560,22 +628,40 @@ export function HomePage() {
 
         {/* Section 7: Real Surface (`piece-7`) */}
         <div className="piece-7">
-          <div className="work flow-panel festive-host">
-            <FestivePeek kind="gift" slot="left" />
-            <div className="readiness-grid">
+          <div className="work flow-panel festive-host readiness-panel-wide">
+            <FestivePeek kind="gift" slot="left" seed="readiness" />
+            <div className="readiness-grid-enhanced">
               <div className="stack-sm">
                 <h2 className="seam-view-title">Live service readiness</h2>
                 <p className="muted-text">
                   {isLoading
                     ? 'Checking the live Blanket Run API health endpoint...'
                     : isError
-                      ? 'The API server is not reachable yet from this browser session. Start the backend or check configuration on the status page.'
+                      ? 'The API server is not reachable yet from this browser session.'
                       : `Connected to ${data?.service ?? 'Blanket Run API'} (${data?.status ?? 'healthy'}).`}
                 </p>
                 <div className="inline-controls">
-                  <Link className="ghost-button" to="/status">
+                  <Link className="refresh-button" to="/status">
                     Inspect status details
                   </Link>
+                </div>
+              </div>
+
+              <div className="readiness-services-list" aria-label="Connected AWS services">
+                <div className="readiness-service-row">
+                  <span className={`sync-dot ${isError ? 'sync-dot-err' : 'sync-dot-ok'}`} aria-hidden="true" />
+                  <strong>API Gateway + Lambda</strong>
+                  <span className="mono">{isError ? 'Offline' : 'Live'}</span>
+                </div>
+                <div className="readiness-service-row">
+                  <span className={`sync-dot ${isError ? 'sync-dot-err' : 'sync-dot-ok'}`} aria-hidden="true" />
+                  <strong>Amazon DynamoDB</strong>
+                  <span className="mono">6 tables</span>
+                </div>
+                <div className="readiness-service-row">
+                  <span className={`sync-dot ${isError ? 'sync-dot-err' : 'sync-dot-ok'}`} aria-hidden="true" />
+                  <strong>Cognito + Private S3</strong>
+                  <span className="mono">Protected</span>
                 </div>
               </div>
 
@@ -588,7 +674,7 @@ export function HomePage() {
                   size={36}
                   max={5}
                 />
-                <span className="muted-text" style={{ fontSize: '0.82rem' }}>
+                <span className="muted-text" style={{ fontSize: '0.8rem' }}>
                   Deterministic winter avatars powered by @winkfold/avatars.
                 </span>
               </div>
@@ -598,17 +684,83 @@ export function HomePage() {
 
         {/* Section 8: Output / Close (`piece-8`) */}
         <section className="piece-8" aria-labelledby="closing-heading">
-          <h2 id="closing-heading" className="heading">
-            Coordinate the next winter run
-          </h2>
-          <p className="context">
-            Sign in with a local demo role or Cognito account to manage hub inventory, score
-            allocations, or claim open routes.
-          </p>
-          <div className="action">
-            <Link className="ts-button" to={user ? '/dashboard' : '/login'}>
-              {user ? 'Open workspace' : 'Sign in'}
-            </Link>
+          <div className="closing-forest-banner">
+            <SnowLayer variant="dark" positioning="absolute" count={36} />
+            {/* Close-up snow-dusted spruce pines framing left & right edges */}
+            <svg
+              viewBox="0 0 1200 220"
+              preserveAspectRatio="xMidYMax slice"
+              className="closing-forest-trees"
+              aria-hidden="true"
+              focusable="false"
+            >
+              <defs>
+                <radialGradient id="lanternGlow" cx="50%" cy="62%" r="42%">
+                  <stop offset="0%" stopColor="#d99551" stopOpacity="0.22" />
+                  <stop offset="100%" stopColor="#d99551" stopOpacity="0" />
+                </radialGradient>
+              </defs>
+
+              {/* Soft warm lantern ambiance behind the horizon */}
+              <rect x="0" y="0" width="1200" height="220" fill="url(#lanternGlow)" />
+
+              {/* Left close-up snow-laden spruce tree (tiered jagged boughs) */}
+              <g>
+                <path
+                  d="M-12,220 L-12,86 L16,80 L4,96 L38,108 L14,122 L60,140 L26,154 L84,176 L38,190 L108,220 Z"
+                  fill="#0b221e"
+                />
+                {/* Snow resting on left spruce boughs */}
+                <path
+                  d="M-10,87 L16,80 C8,89 -2,92 -10,94 Z M4,96 L38,108 C24,112 10,108 -2,102 Z M14,122 L60,140 C42,143 24,137 10,128 Z M26,154 L84,176 C62,178 38,170 22,160 Z"
+                  fill="rgba(232, 241, 237, 0.24)"
+                />
+              </g>
+
+              {/* Right close-up tall spruce pair (distinct foreground depth) */}
+              <g>
+                {/* Mid-depth slightly softer spruce */}
+                <path
+                  d="M1070,220 L1098,176 L1084,174 L1106,138 L1094,136 L1116,102 L1108,100 L1124,72 L1140,100 L1132,102 L1154,136 L1142,138 L1164,174 L1150,176 L1178,220 Z"
+                  fill="#102f29"
+                />
+                {/* Foreground close-up spruce right edge */}
+                <path
+                  d="M1120,220 L1168,184 L1140,178 L1182,146 L1154,140 L1194,108 L1170,102 L1206,68 L1188,64 L1214,32 L1218,220 Z"
+                  fill="#091d19"
+                />
+                {/* Soft frost snow caps on right foreground boughs */}
+                <path
+                  d="M1206,68 L1170,102 C1184,102 1196,95 1206,82 Z M1194,108 L1154,140 C1172,140 1188,132 1198,118 Z M1182,146 L1140,178 C1162,178 1178,169 1190,154 Z"
+                  fill="rgba(232, 241, 237, 0.26)"
+                />
+              </g>
+
+              {/* Gentle foreground snowbank cradling both corners */}
+              <path
+                d="M0,206 C190,182 400,214 660,198 C890,184 1060,210 1200,192 L1200,220 L0,220 Z"
+                fill="rgba(229, 238, 233, 0.14)"
+              />
+            </svg>
+            <div className="closing-forest-copy">
+              <span className="hero-eyebrow" style={{ marginBottom: '12px' }}>
+                Ready for winter dispatch
+              </span>
+              <h2 id="closing-heading">Coordinate the next winter run</h2>
+              <p>
+                Sign in with a local demo role or Cognito account to manage hub inventory, score
+                allocations, or claim open routes.
+              </p>
+            </div>
+            <div className="closing-forest-actions">
+              <Link className="ts-button ts-button-warm festive-host" to={user ? '/dashboard' : '/login'}>
+                <FestivePeek kind="cap" slot="right" seed="closing-cta" compact />
+                <span>{user ? 'Open workspace' : 'Sign in'}</span>
+              </Link>
+              <Link className="home-inline-link" to="/status">
+                Check service health
+              </Link>
+            </div>
           </div>
         </section>
       </div>
