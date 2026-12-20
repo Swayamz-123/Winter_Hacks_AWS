@@ -5,7 +5,8 @@ import { PickupTaskRepository } from '../repositories/pickupTask.repository.js';
 import { ShelterRepository } from '../repositories/shelter.repository.js';
 import { ShelterDemandRepository } from '../repositories/shelterDemand.repository.js';
 import type { AuthenticatedUser } from '../types/auth.js';
-import type { PickupTask, Shelter, ShelterDemandRecord } from '../types/domain.js';
+import type { PickupTask, Shelter } from '../types/domain.js';
+import { type DemandWithMetrics, withDemandMetrics } from './demand.service.js';
 import type {
   AssignCoordinatorsInput,
   CreateShelterInput,
@@ -52,8 +53,12 @@ export class ShelterService {
     return created;
   }
 
-  async listShelters(region = 'default'): Promise<Shelter[]> {
-    return this.shelterRepo.listByRegion(region);
+  async listShelters(region = 'default', viewerRole?: AuthenticatedUser['role']): Promise<Shelter[]> {
+    const shelters = await this.shelterRepo.listByRegion(region);
+    if (viewerRole === 'VOLUNTEER') {
+      return shelters.map((s) => ({ ...s, coordinatorIds: [] }));
+    }
+    return shelters;
   }
 
   async getShelterDetails(
@@ -61,7 +66,7 @@ export class ShelterService {
     actor?: AuthenticatedUser,
   ): Promise<{
     shelter: Shelter;
-    demands: ShelterDemandRecord[];
+    demands: DemandWithMetrics[];
     pickups: PickupTask[];
   }> {
     const shelter = await this.shelterRepo.getById(shelterId);
@@ -86,7 +91,11 @@ export class ShelterService {
       this.pickupRepo.listByShelter(shelterId),
     ]);
 
-    return { shelter, demands, pickups };
+    return {
+      shelter,
+      demands: demands.map(withDemandMetrics),
+      pickups,
+    };
   }
 
   async assignCoordinators(

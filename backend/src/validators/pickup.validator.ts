@@ -1,14 +1,33 @@
 import { z } from 'zod';
 import { ITEM_TYPES } from '../types/domain.js';
 
-export const openPickupsQuerySchema = z.object({
-  region: z.string().trim().min(1).max(64).optional(),
-  itemType: z.enum(ITEM_TYPES).optional(),
-  lat: z.coerce.number().min(-90).max(90).optional(),
-  lng: z.coerce.number().min(-180).max(180).optional(),
-  maxDistanceKm: z.coerce.number().positive().max(20000).optional(),
-  sortBy: z.enum(['distance', 'urgency', 'availability']).optional(),
-});
+export const openPickupsQuerySchema = z
+  .object({
+    region: z.string().trim().min(1).max(64).optional(),
+    itemType: z.enum(ITEM_TYPES).optional(),
+    lat: z.coerce.number().min(-90).max(90).optional(),
+    lng: z.coerce.number().min(-180).max(180).optional(),
+    maxDistanceKm: z.coerce.number().positive().max(20000).optional(),
+    sortBy: z.enum(['distance', 'urgency', 'availability']).optional(),
+  })
+  .superRefine((val, ctx) => {
+    const hasLat = val.lat !== undefined;
+    const hasLng = val.lng !== undefined;
+    if (hasLat !== hasLng) {
+      ctx.addIssue({
+        code: 'custom',
+        path: [hasLat ? 'lng' : 'lat'],
+        message: 'Both lat and lng are required when filtering by coordinates',
+      });
+    }
+    if (val.maxDistanceKm !== undefined && (!hasLat || !hasLng)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['maxDistanceKm'],
+        message: 'Both lat and lng are required when maxDistanceKm is specified',
+      });
+    }
+  });
 
 export const cancelPickupSchema = z
   .object({

@@ -24,6 +24,7 @@ export type PickupStatus = (typeof PICKUP_STATUSES)[number];
 export const DEMAND_STATUSES = [
   'UNMET',
   'PARTIAL',
+  'ALLOCATED',
   'FULFILLED',
   'OVER_ALLOCATED',
 ] as const;

@@ -107,7 +107,7 @@ describe.skipIf(!dynamoAvailable)(
         .post(`/api/v1/pickups/${pickupId}/collect`)
         .set('Authorization', `Bearer ${volToken}`);
 
-      // Test EvidenceService with mocked S3 presigner & bucket configured
+      // Test EvidenceService with mocked S3 presigner, HeadObject verifier & bucket configured
       const evidenceService = new EvidenceService(
         docClient,
         TABLE_NAMES,
@@ -117,6 +117,8 @@ describe.skipIf(!dynamoAvailable)(
         undefined,
         async (_client, _cmd, opts) => `https://s3.mock.local/presigned?ttl=${opts.expiresIn}`,
         'blanket-run-test-evidence-bucket',
+        undefined,
+        async () => ({ contentLength: 2048, contentType: 'image/jpeg' }),
       );
 
       // Wrong volunteer rejected
@@ -161,12 +163,18 @@ describe.skipIf(!dynamoAvailable)(
         }),
       ).rejects.toThrow(/Not authorized/);
 
-      // Assigned coordinator and Admin can inspect evidence
+      // Assigned coordinator, assigned center manager, and Admin can inspect evidence
       const viewCoord = await evidenceService.createViewUrl(pickupId, {
         userId: 'pod-coord',
         role: 'SHELTER_COORDINATOR',
       });
       expect(viewCoord.viewUrl).toContain('ttl=300');
+
+      const viewMgr = await evidenceService.createViewUrl(pickupId, {
+        userId: 'pod-mgr',
+        role: 'CENTER_MANAGER',
+      });
+      expect(viewMgr.viewUrl).toContain('ttl=300');
 
       // Assigned coordinator confirms delivery receipt directly from COLLECTED -> DELIVERED
       const wrongCoordConfirm = await request(app)
