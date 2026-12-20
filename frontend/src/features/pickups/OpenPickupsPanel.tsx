@@ -72,15 +72,20 @@ export function OpenPickupsPanel({ canClaim }: { canClaim: boolean }) {
       ]);
     },
     onError: async (err) => {
+      const isConflict = err instanceof ApiError && err.status === 409;
       pushToast({
-        tone: 'error',
-        title: 'Claim conflict',
-        message:
-          err instanceof ApiError
+        tone: isConflict ? 'warning' : 'error',
+        title: isConflict ? 'Pickup already claimed' : 'Claim failed',
+        message: isConflict
+          ? "This pickup was just claimed by another volunteer. We've refreshed the available pickups so you can choose another one."
+          : err instanceof ApiError
             ? err.message
-            : 'Another volunteer claimed this pickup first.',
+            : 'Unable to claim this pickup right now. Please try again.',
       });
-      await queryClient.invalidateQueries({ queryKey: ['pickups'] });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['pickups'] }),
+        queryClient.invalidateQueries({ queryKey: ['operations', 'analytics'] }),
+      ]);
     },
     onSettled: () => setClaimingId(null),
   });

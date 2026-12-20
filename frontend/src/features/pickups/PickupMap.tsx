@@ -170,10 +170,10 @@ export function PickupMap({
       }
 
       const line = L.polyline(path, {
-        color: isSelected ? '#FF9900' : '#0F766E',
-        weight: isSelected ? 4.5 : 2.75,
-        opacity: isSelected ? 0.96 : 0.68,
-        dashArray: isSelected ? undefined : '7 6',
+        color: isSelected ? '#D99551' : '#34796C',
+        weight: isSelected ? 4 : 2.5,
+        opacity: isSelected ? 0.96 : 0.78,
+        dashArray: isSelected ? undefined : '6 6',
       });
       line.on('click', (e: L.LeafletMouseEvent) => {
         L.DomEvent.stopPropagation(e);
@@ -188,7 +188,7 @@ export function PickupMap({
         seenCenters.add(p.center.centerId);
         const pos: L.LatLngExpression = [p.center.latitude, p.center.longitude];
         boundsPoints.push(pos);
-        const m = L.marker(pos, { icon: makeCircleIcon('#232F3E', 'H', 26) });
+        const m = L.marker(pos, { icon: makeCircleIcon('#173D37', 'H', 26) });
         m.bindPopup(buildPopupElement(p.center.name, p.center.address, '· Hub'));
         m.on('click', () => onSelectRef.current(p.pickupId));
         m.addTo(group);
@@ -198,7 +198,7 @@ export function PickupMap({
         seenShelters.add(p.shelter.shelterId);
         const pos: L.LatLngExpression = [p.shelter.latitude, p.shelter.longitude];
         boundsPoints.push(pos);
-        const color = p.shelter.priority === 1 ? '#DC2626' : '#FF9900';
+        const color = p.shelter.priority === 1 ? '#C44C4C' : '#D99551';
         const m = L.marker(pos, { icon: makeCircleIcon(color, `P${p.shelter.priority}`, 26) });
         m.bindPopup(
           buildPopupElement(
