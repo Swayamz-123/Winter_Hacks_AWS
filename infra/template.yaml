@@ -319,7 +319,11 @@ Resources:
       CorsConfiguration:
         CorsRules:
           - AllowedHeaders:
-              - '*'
+              - Content-Type
+              - x-amz-acl
+              - x-amz-content-sha256
+              - x-amz-date
+              - x-amz-security-token
             AllowedMethods:
               - GET
               - PUT
@@ -331,6 +335,24 @@ Resources:
           - Id: ExpireEvidenceAfter90Days
             Status: Enabled
             ExpirationInDays: 90
+
+  DeliveryEvidenceBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref DeliveryEvidenceBucket
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: DenyInsecureTransport
+            Effect: Deny
+            Principal: '*'
+            Action: 's3:*'
+            Resource:
+              - !GetAtt DeliveryEvidenceBucket.Arn
+              - !Sub ${DeliveryEvidenceBucket.Arn}/*
+            Condition:
+              Bool:
+                aws:SecureTransport: 'false'
 
   StreamDeadLetterQueue:
     Type: AWS::SQS::Queue
@@ -371,6 +393,9 @@ Resources:
     Type: AWS::Serverless::HttpApi
     Properties:
       StageName: $default
+      DefaultRouteSettings:
+        ThrottlingBurstLimit: 100
+        ThrottlingRateLimit: 50
       CorsConfiguration:
         AllowOrigins:
           - !Ref AllowedOrigin
@@ -378,6 +403,13 @@ Resources:
           - Authorization
           - Content-Type
           - Idempotency-Key
+          - x-idempotency-key
+          - x-request-id
+        ExposeHeaders:
+          - x-request-id
+          - X-RateLimit-Limit
+          - X-RateLimit-Remaining
+          - Retry-After
         AllowMethods:
           - GET
           - POST
@@ -440,6 +472,7 @@ Resources:
               Action:
                 - s3:PutObject
                 - s3:GetObject
+                - s3:HeadObject
               Resource: !Sub ${DeliveryEvidenceBucket.Arn}/evidence/*
             - Sid: LeastPrivilegeCognitoAdminRoles
               Effect: Allow

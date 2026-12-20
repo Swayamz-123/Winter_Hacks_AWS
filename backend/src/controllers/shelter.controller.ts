@@ -14,7 +14,7 @@ export async function createShelter(req: Request, res: Response): Promise<void> 
 
 export async function listShelters(req: Request, res: Response): Promise<void> {
   const region = typeof req.query.region === 'string' && req.query.region ? req.query.region : 'default';
-  const shelters = await shelterService.listShelters(region);
+  const shelters = await shelterService.listShelters(region, req.user?.role);
   res.status(200).json({ shelters });
 }
 

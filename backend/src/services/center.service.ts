@@ -46,8 +46,12 @@ export class CenterService {
     return created;
   }
 
-  async listCenters(region = 'default'): Promise<Center[]> {
-    return this.centerRepo.listByRegion(region);
+  async listCenters(region = 'default', viewerRole?: AuthenticatedUser['role']): Promise<Center[]> {
+    const centers = await this.centerRepo.listByRegion(region);
+    if (viewerRole === 'VOLUNTEER') {
+      return centers.map((c) => ({ ...c, managerIds: [] }));
+    }
+    return centers;
   }
 
   async getCenterDetails(

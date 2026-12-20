@@ -37,6 +37,16 @@ describe('Not found handler', () => {
       },
     });
   });
+
+  it('returns 400 INVALID_JSON for malformed request bodies', async () => {
+    const response = await request(app)
+      .post('/api/v1/auth/dev-login')
+      .set('Content-Type', 'application/json')
+      .send('{broken json');
+
+    expect(response.status).toBe(400);
+    expect(response.body.error.code).toBe('INVALID_JSON');
+  });
 });
 
 describe('Environment validation', () => {

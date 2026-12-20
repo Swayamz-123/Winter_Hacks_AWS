@@ -268,10 +268,10 @@ describe.skipIf(!dynamoAvailable)(
       expect(dstPickup?.quantity).toBe(25);
       expect(dstPickup?.shelterId).toBe(shelterBId);
 
-      // Shelter A demand is now FULFILLED (35/35), Shelter B is PARTIAL (25/50)
+      // Shelter A demand is now ALLOCATED (35/35 committed, 0 delivered), Shelter B is PARTIAL (25/50)
       const dA = await demandRepo.getByShelterAndItem(shelterAId, 'BLANKETS');
       const dB = await demandRepo.getByShelterAndItem(shelterBId, 'BLANKETS');
-      expect(dA).toMatchObject({ allocatedQty: 35, status: 'FULFILLED' });
+      expect(dA).toMatchObject({ allocatedQty: 35, status: 'ALLOCATED' });
       expect(dB).toMatchObject({ allocatedQty: 25, status: 'PARTIAL' });
     }, 30_000);
   },

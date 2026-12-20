@@ -9,29 +9,45 @@ const operationRepo = new OperationRepository();
 const notificationService = new NotificationService();
 const analyticsService = new AnalyticsService();
 
-export const analyticsQuerySchema = z.object({
-  region: z.string().trim().min(1).max(64).optional(),
-  itemType: z.enum(ITEM_TYPES).optional(),
-  centerId: z.string().trim().min(1).optional(),
-  shelterId: z.string().trim().min(1).optional(),
-  from: z.string().trim().min(1).optional(),
-  to: z.string().trim().min(1).optional(),
+export const analyticsQuerySchema = z
+  .object({
+    region: z.string().trim().min(1).max(64).optional(),
+    itemType: z.enum(ITEM_TYPES).optional(),
+    centerId: z.string().trim().min(1).optional(),
+    shelterId: z.string().trim().min(1).optional(),
+    from: z.string().trim().datetime({ offset: true }).optional(),
+    to: z.string().trim().datetime({ offset: true }).optional(),
+  })
+  .superRefine((val, ctx) => {
+    if (val.from && val.to && Date.parse(val.from) > Date.parse(val.to)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['from'],
+        message: 'from timestamp cannot be later than to timestamp',
+      });
+    }
+  });
+
+export const auditLimitQuerySchema = z.object({
+  limit: z.coerce.number().int().min(1).max(100).optional(),
+});
+
+export const notifLimitQuerySchema = z.object({
+  limit: z.coerce.number().int().min(1).max(60).optional(),
 });
 
 export const markNotificationsReadSchema = z.object({
-  notificationIds: z.array(z.string().trim().min(1)).min(1).max(50),
+  notificationIds: z.array(z.string().trim().min(1).max(256)).min(1).max(50),
 });
 
 export async function listRecentAudits(req: Request, res: Response): Promise<void> {
-  const rawLimit = Number(req.query.limit ?? 50);
-  const limit = Number.isFinite(rawLimit) && rawLimit > 0 ? Math.min(rawLimit, 100) : 50;
+  const { limit = 50 } = auditLimitQuerySchema.parse(req.query);
   const audits = await operationRepo.listRecentAudits(limit);
   res.status(200).json({ audits });
 }
 
 export async function listMyNotifications(req: Request, res: Response): Promise<void> {
-  const rawLimit = Number(req.query.limit ?? 30);
-  const limit = Number.isFinite(rawLimit) && rawLimit > 0 ? Math.min(rawLimit, 60) : 30;
+  const { limit = 30 } = notifLimitQuerySchema.parse(req.query);
   const result = await notificationService.listNotificationsForUser(req.user!, limit);
   res.status(200).json(result);
 }

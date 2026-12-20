@@ -6,9 +6,7 @@ import type { HealthResponse } from '../types/health.js';
 export interface DbHealthResponse extends HealthResponse {
   database: {
     status: 'connected';
-    region: string;
-    endpoint: string;
-    tables: string[];
+    tablesChecked: number;
   };
 }
 
@@ -24,26 +22,21 @@ export function getHealthStatus(): HealthResponse {
 }
 
 /**
- * Verifies live connectivity to all six configured DynamoDB tables using least-privilege DescribeTable.
+ * Verifies live connectivity to all six configured DynamoDB tables without exposing table names publicly.
  */
 export async function getDatabaseHealthStatus(): Promise<DbHealthResponse> {
   const configuredTables = Object.values(TABLE_NAMES);
-  const described = await Promise.all(
-    configuredTables.map(async (tableName) => {
-      const res = await dynamoDbClient.send(
-        new DescribeTableCommand({ TableName: tableName }),
-      );
-      return res.Table?.TableName ?? tableName;
-    }),
+  await Promise.all(
+    configuredTables.map((tableName) =>
+      dynamoDbClient.send(new DescribeTableCommand({ TableName: tableName })),
+    ),
   );
 
   return {
     ...getHealthStatus(),
     database: {
       status: 'connected',
-      region: env.AWS_REGION,
-      endpoint: env.DYNAMODB_ENDPOINT ?? 'aws-managed',
-      tables: described.sort(),
+      tablesChecked: configuredTables.length,
     },
   };
 }

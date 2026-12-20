@@ -165,7 +165,10 @@ export class PickupService {
     return this.enrichPickups(assignments);
   }
 
-  async listCenterPickups(centerId: string, actor: AuthenticatedUser): Promise<PickupTask[]> {
+  async listCenterPickups(
+    centerId: string,
+    actor: AuthenticatedUser,
+  ): Promise<EnrichedPickupTask[]> {
     const center = await this.centerRepo.getById(centerId);
     if (!center) {
       throw new AppError(`Center ${centerId} not found`, 404, 'CENTER_NOT_FOUND');
@@ -177,7 +180,8 @@ export class PickupService {
         'FORBIDDEN',
       );
     }
-    return this.pickupRepo.listByCenter(centerId);
+    const pickups = await this.pickupRepo.listByCenter(centerId);
+    return this.enrichPickups(pickups);
   }
 
   async getPickup(pickupId: string, actor?: AuthenticatedUser): Promise<PickupTask> {
@@ -683,6 +687,7 @@ export class PickupService {
       updatedAt: now,
       version: pickup.version + 1,
     };
+    delete nextPickup.volunteerId;
 
     const nextAllocated = demand.allocatedQty - pickup.quantity;
     const nextDemandStatus = computeDemandStatus(
@@ -698,7 +703,7 @@ export class PickupService {
           TableName: this.tables.pickupTasks,
           Key: { pickupId },
           UpdateExpression:
-            'SET #status = :cancelled, statusCreatedAt = :newSk, cancelledAt = :now, updatedAt = :now, version = version + :one',
+            'SET #status = :cancelled, statusCreatedAt = :newSk, cancelledAt = :now, updatedAt = :now, version = version + :one REMOVE volunteerId',
           ConditionExpression:
             '(#status = :open OR #status = :claimed) AND version = :expectedVersion',
           ExpressionAttributeNames: { '#status': 'status' },
@@ -1047,6 +1052,14 @@ export class PickupService {
     const now = new Date().toISOString();
 
     if (pickup.status === 'DELIVERED') {
+      if (pickup.deliveryConfirmedBy) {
+        throw new AppError(
+          `Delivery receipt for pickup ${pickupId} was already confirmed`,
+          409,
+          'RECEIPT_ALREADY_CONFIRMED',
+        );
+      }
+
       const nextPickup: PickupTask = {
         ...pickup,
         deliveryConfirmedBy: actor.userId,
@@ -1062,7 +1075,8 @@ export class PickupService {
             Key: { pickupId },
             UpdateExpression:
               'SET deliveryConfirmedBy = :by, deliveryConfirmedAt = :now, updatedAt = :now, version = version + :one',
-            ConditionExpression: '#status = :delivered AND version = :expectedVersion',
+            ConditionExpression:
+              '#status = :delivered AND version = :expectedVersion AND attribute_not_exists(deliveryConfirmedBy)',
             ExpressionAttributeNames: { '#status': 'status' },
             ExpressionAttributeValues: {
               ':by': actor.userId,

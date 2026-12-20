@@ -32,8 +32,14 @@ export function computeDemandStatus(
   if (committed > requestedQty) {
     return 'OVER_ALLOCATED';
   }
-  if (committed === requestedQty) {
+  if (requestedQty === 0) {
+    return 'UNMET';
+  }
+  if (fulfilledQty === requestedQty) {
     return 'FULFILLED';
+  }
+  if (committed === requestedQty) {
+    return 'ALLOCATED';
   }
   if (committed > 0) {
     return 'PARTIAL';

@@ -11,7 +11,7 @@ export async function createCenter(req: Request, res: Response): Promise<void> {
 
 export async function listCenters(req: Request, res: Response): Promise<void> {
   const region = typeof req.query.region === 'string' && req.query.region ? req.query.region : 'default';
-  const centers = await centerService.listCenters(region);
+  const centers = await centerService.listCenters(region, req.user?.role);
   res.status(200).json({ centers });
 }
 
